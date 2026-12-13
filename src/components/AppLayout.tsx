@@ -5,7 +5,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from './AuthProvider';
 import { Loader2 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
-import { Header } from './Header';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -57,8 +56,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <Header />
-
         {/* Dynamic Page Content */}
         <main className="flex-1 overflow-y-auto p-6 bg-slate-950">
           {children}

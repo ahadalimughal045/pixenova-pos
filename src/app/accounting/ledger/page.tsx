@@ -80,22 +80,22 @@ export default function AccountingLedgerPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-md">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Asset Valuation</span>
-          <span className="text-xl font-extrabold text-indigo-400 mt-1 block">${totalAssets.toFixed(2)}</span>
+          <span className="text-xl font-extrabold text-indigo-400 mt-1 block">Rs. {totalAssets.toFixed(2)}</span>
         </div>
 
         <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-md">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Outstanding Payables</span>
-          <span className="text-xl font-extrabold text-rose-400 mt-1 block">${totalLiabilities.toFixed(2)}</span>
+          <span className="text-xl font-extrabold text-rose-400 mt-1 block">Rs. {totalLiabilities.toFixed(2)}</span>
         </div>
 
         <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-md">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Gross Sales Revenue</span>
-          <span className="text-xl font-extrabold text-emerald-400 mt-1 block">${totalRevenue.toFixed(2)}</span>
+          <span className="text-xl font-extrabold text-emerald-400 mt-1 block">Rs. {totalRevenue.toFixed(2)}</span>
         </div>
 
         <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-md">
           <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Operating Expenses</span>
-          <span className="text-xl font-extrabold text-amber-400 mt-1 block">${totalExpenses.toFixed(2)}</span>
+          <span className="text-xl font-extrabold text-amber-400 mt-1 block">Rs. {totalExpenses.toFixed(2)}</span>
         </div>
       </div>
 
@@ -126,7 +126,7 @@ export default function AccountingLedgerPage() {
                       {acc.type}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right font-black text-slate-200 font-mono">${acc.balance.toFixed(2)}</td>
+                  <td className="px-6 py-4 text-right font-black text-slate-200 font-mono">Rs. {acc.balance.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>

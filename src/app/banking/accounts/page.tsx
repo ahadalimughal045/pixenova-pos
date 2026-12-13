@@ -176,7 +176,7 @@ export default function BankAccountsPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Alpha Distributors Main"
+                  placeholder="e.g. PIXENOVA POS Main"
                   value={accountName}
                   onChange={(e) => setAccountName(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-3 text-xs text-slate-200 focus:outline-none"

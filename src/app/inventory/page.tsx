@@ -109,7 +109,7 @@ export default function InventoryStockPage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-800 bg-slate-950/20 text-[9px] uppercase font-bold text-slate-400 tracking-wider">
-                <th className="px-6 py-4">Wholesale Product</th>
+                <th className="px-6 py-4">Product</th>
                 <th className="px-6 py-4 text-center">SKU / Code</th>
                 <th className="px-6 py-4">Category</th>
                 <th className="px-6 py-4 text-right">Average Cost</th>
@@ -129,7 +129,7 @@ export default function InventoryStockPage() {
                         {p.sku}
                       </td>
                       <td className="px-6 py-3.5 text-slate-400">{p.category.name}</td>
-                      <td className="px-6 py-3.5 text-right font-mono text-slate-400">${p.purchasePrice.toFixed(2)}</td>
+                      <td className="px-6 py-3.5 text-right font-mono text-slate-400">Rs. {p.purchasePrice.toFixed(2)}</td>
                       <td className="px-6 py-3.5 text-center">
                         <span className={`inline-block px-3 py-0.5 rounded font-black font-mono text-xs ${
                           isLow ? 'text-rose-400 bg-rose-950/20' : 'text-slate-200 bg-slate-950/40'
@@ -138,7 +138,7 @@ export default function InventoryStockPage() {
                         </span>
                       </td>
                       <td className="px-6 py-3.5 text-right font-black text-slate-200 font-mono">
-                        ${(p.currentStock * p.purchasePrice).toFixed(2)}
+                        Rs. {(p.currentStock * p.purchasePrice).toFixed(2)}
                       </td>
                       <td className="px-6 py-3.5 text-center">
                         {isLow ? (

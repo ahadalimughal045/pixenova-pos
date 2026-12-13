@@ -131,9 +131,9 @@ export default function CustomersPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-            Wholesale Customers
+            Customers
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">Manage wholesale buyers and custom credit profiles</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">Manage customers and custom credit profiles</p>
         </div>
         <button
           onClick={() => setModalOpen(true)}
@@ -201,7 +201,7 @@ export default function CustomersPage() {
 
               <div className="border-t border-slate-800 pt-3 flex justify-between items-center">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Credit Limit:</span>
-                <span className="text-xs font-bold text-emerald-400">${c.creditLimit.toFixed(2)}</span>
+                <span className="text-xs font-bold text-emerald-400">Rs. {c.creditLimit.toFixed(2)}</span>
               </div>
             </motion.div>
           ))

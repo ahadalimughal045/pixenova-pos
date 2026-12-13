@@ -130,9 +130,9 @@ export default function SuppliersPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-            Wholesale Suppliers
+            Suppliers
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">Manage wholesale suppliers and replenishment profiles</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">Manage suppliers and replenishment profiles</p>
         </div>
         <button
           onClick={() => setModalOpen(true)}
@@ -254,7 +254,7 @@ export default function SuppliersPage() {
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-4 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                    placeholder="E.g., Apex Pharmaceuticals"
+                    placeholder="E.g., Fresh Poultry & Meat Suppliers"
                   />
                 </div>
 

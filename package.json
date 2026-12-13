@@ -1,5 +1,5 @@
 {
-  "name": "medical-pos",
+  "name": "pixenova-pos",
   "version": "0.1.0",
   "main": "dist/main/index.js",
   "scripts": {
@@ -45,8 +45,8 @@
     "wait-on": "^9.0.10"
   },
   "build": {
-    "appId": "com.medicalpos.app",
-    "productName": "Medical POS",
+    "appId": "com.pixenovapos.app",
+    "productName": "PIXENOVA POS",
     "directories": {
       "output": "dist-app"
     },
@@ -76,7 +76,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Medical POS"
+      "shortcutName": "PIXENOVA POS"
     }
   },
   "prisma": {

@@ -189,9 +189,9 @@ export default function ProductListPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-            Wholesale Catalog
+            Products
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">Manage warehouse products and inventory entries</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">Manage menu products and inventory entries</p>
         </div>
         <div className="flex items-center gap-3">
           <Link
@@ -309,7 +309,7 @@ export default function ProductListPage() {
                 <th className="px-6 py-4">SKU / Barcode</th>
                 <th className="px-6 py-4">Category / Brand</th>
                 <th className="px-6 py-4 text-right">Cost Price</th>
-                <th className="px-6 py-4 text-right">Wholesale Price</th>
+                <th className="px-6 py-4 text-right">Sale Price</th>
                 <th className="px-6 py-4 text-center">Warehouse Stock</th>
                 <th className="px-6 py-4 text-center">Status</th>
                 <th className="px-6 py-4 text-center">Actions</th>
@@ -459,7 +459,7 @@ export default function ProductListPage() {
                 </div>
                 <BarcodeRenderer value={barcodeModal.product.barcode} darkTheme={false} displayValue={true} />
                 <div className="text-[10px] text-slate-500 mt-2 font-mono">
-                  Price: ${barcodeModal.product.wholesalePrice.toFixed(2)} (Wholesale)
+                  Price: PKR {barcodeModal.product.wholesalePrice.toFixed(2)}
                 </div>
               </div>
 

@@ -6,15 +6,11 @@ import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard,
-  Zap,
-  Users,
   Package,
   ShoppingBag,
   DollarSign,
   Warehouse,
-  Landmark,
   TrendingDown,
-  BookOpen,
   BarChart3,
   UserCheck,
   Settings,
@@ -22,9 +18,7 @@ import {
   ChevronRight,
   LogOut,
   User,
-  PlusCircle,
   Receipt,
-  PiggyBank,
   Lock
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
@@ -46,8 +40,6 @@ export function Sidebar() {
   const pathname = usePathname();
   const { user, logout, hasPermission } = useAuth();
   const [collapsedGroups, setCollapsedGroups] = useState<{ [key: string]: boolean }>({
-    'Quick Modules': false,
-    'Parties': true,
     'Products': true,
     'Purchases': true,
     'Sales': true,
@@ -67,22 +59,12 @@ export function Sidebar() {
 
   const navSections: MenuSection[] = [
     {
-      title: 'Quick Modules',
-      icon: <Zap className="w-5 h-5 text-indigo-400" />,
-      items: [
-        { title: 'Sale Invoice (POS)', href: '/sales/pos', icon: <Receipt className="w-4 h-4" /> },
-        { title: 'Add Product', href: '/products/new', icon: <PlusCircle className="w-4 h-4" /> },
-        { title: 'Cash Register', href: '/sales/register', icon: <PiggyBank className="w-4 h-4" /> },
-      ],
-    },
-    {
       title: 'Products',
       icon: <Package className="w-5 h-5 text-teal-400" />,
       permission: 'products:view',
       items: [
         { title: 'Product List', href: '/products' },
         { title: 'Add Product', href: '/products/new' },
-        { title: 'Stock Adjustment', href: '/products/adjustment' },
       ],
     },
     {
@@ -130,6 +112,7 @@ export function Sidebar() {
         { title: 'Stock Report', href: '/reports/stock' },
       ],
     },
+    /*
     {
       title: 'Users',
       icon: <UserCheck className="w-5 h-5 text-rose-400" />,
@@ -146,6 +129,7 @@ export function Sidebar() {
         { title: 'System Settings', href: '/settings' },
       ],
     },
+    */
   ];
 
   const isActive = (path: string) => {
@@ -161,7 +145,7 @@ export function Sidebar() {
             <Lock className="w-4 h-4 text-white" />
           </div>
           <span className="font-extrabold text-sm tracking-wider uppercase bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-            Alpha POS
+            PIXENOVA POS
           </span>
         </Link>
       </div>
@@ -180,6 +164,21 @@ export function Sidebar() {
           <LayoutDashboard className="w-5 h-5 text-indigo-400" />
           <span>Dashboard</span>
         </Link>
+
+        {/* Direct Sale Invoice (POS) Link */}
+        {hasPermission('sales:create') && (
+          <Link
+            href="/sales/pos"
+            className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition ${
+              isActive('/sales/pos')
+                ? 'bg-gradient-to-r from-indigo-500/20 to-emerald-500/10 text-indigo-200 border-l-2 border-indigo-500'
+                : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'
+            }`}
+          >
+            <Receipt className="w-5 h-5 text-emerald-400" />
+            <span>Sale Invoice (POS)</span>
+          </Link>
+        )}
 
         {/* Section Groups */}
         {navSections.map((section) => {
@@ -265,6 +264,10 @@ export function Sidebar() {
           <LogOut className="w-4 h-4" />
           <span>Exit Session</span>
         </button>
+
+        <div className="text-[10px] text-slate-600 text-center tracking-wide">
+          Developed by Ahad Ali Mughal
+        </div>
       </div>
     </aside>
   );

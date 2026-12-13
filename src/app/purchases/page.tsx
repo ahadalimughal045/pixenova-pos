@@ -270,7 +270,7 @@ export default function PurchaseHistoryPage() {
                           </svg>
                           <div style={{ fontSize: '10px', color: '#475569', lineHeight: '1.4' }}>
                             128 Industrial Estate, Gate 4, Sector B<br />
-                            Phone: +1 (555) 019-2834 | Email: sales@alphadistributors.com
+                            Phone: +1 (555) 019-2834 | Email: sales@pixenovapos.com
                           </div>
                         </div>
 
@@ -327,8 +327,8 @@ export default function PurchaseHistoryPage() {
                               <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{idx + 1}</td>
                               <td style={{ border: '1px solid #1e3a8a', padding: '5px', fontWeight: '600', color: '#0f172a' }}>{item.product.name}</td>
                               <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{item.quantity} {item.product.unit.name}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right' }}>${item.purchasePrice.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>${item.total.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right' }}>Rs. {item.purchasePrice.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>Rs. {item.total.toFixed(2)}</td>
                             </tr>
                           ))}
                           {/* Fill extra empty rows to match template layout spacing if items are few */}
@@ -350,33 +350,33 @@ export default function PurchaseHistoryPage() {
                           <tbody>
                             <tr>
                               <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>SUB-TOTAL</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>${(activeInvoice.grandTotal - activeInvoice.shippingCharges - activeInvoice.taxAmount + activeInvoice.discount).toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>Rs. {(activeInvoice.grandTotal - activeInvoice.shippingCharges - activeInvoice.taxAmount + activeInvoice.discount).toFixed(2)}</td>
                             </tr>
                             <tr>
                               <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>TAX</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+${activeInvoice.taxAmount.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+Rs. {activeInvoice.taxAmount.toFixed(2)}</td>
                             </tr>
                             {activeInvoice.discount > 0 && (
                               <tr>
                                 <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DISCOUNT</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#dc2626' }}>-${activeInvoice.discount.toFixed(2)}</td>
+                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#dc2626' }}>-Rs. {activeInvoice.discount.toFixed(2)}</td>
                               </tr>
                             )}
                             <tr>
                               <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>FREIGHT CHARGES</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+${activeInvoice.shippingCharges.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+Rs. {activeInvoice.shippingCharges.toFixed(2)}</td>
                             </tr>
                             <tr>
                               <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>AMOUNT PAID</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#16a34a', fontWeight: 'bold' }}>${activeInvoice.paidAmount.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#16a34a', fontWeight: 'bold' }}>Rs. {activeInvoice.paidAmount.toFixed(2)}</td>
                             </tr>
                             <tr>
                               <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>BALANCE DUE</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: activeInvoice.dueAmount > 0 ? '#dc2626' : '#475569', fontWeight: 'bold' }}>${activeInvoice.dueAmount.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: activeInvoice.dueAmount > 0 ? '#dc2626' : '#475569', fontWeight: 'bold' }}>Rs. {activeInvoice.dueAmount.toFixed(2)}</td>
                             </tr>
                             <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
                               <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', fontWeight: 'bold', textAlign: 'left' }}>TOTAL COST</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', textAlign: 'right', fontWeight: 'black' }}>${activeInvoice.grandTotal.toFixed(2)}</td>
+                              <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', textAlign: 'right', fontWeight: 'black' }}>Rs. {activeInvoice.grandTotal.toFixed(2)}</td>
                             </tr>
                           </tbody>
                         </table>
@@ -385,7 +385,7 @@ export default function PurchaseHistoryPage() {
 
                     {/* Footer Center message */}
                     <div style={{ textAlign: 'center', fontSize: '9px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '15px', marginTop: '15px' }}>
-                      <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this purchase, please contact <strong>Alpha Distributors</strong>, Phone: +1 (555) 019-2834</p>
+                      <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this purchase, please contact <strong>PIXENOVA POS</strong>, Phone: +1 (555) 019-2834</p>
                       <p style={{ fontStyle: 'italic', fontWeight: 'bold', color: '#1e3a8a', margin: '0' }}>Thank You For Your Business</p>
                     </div>
 

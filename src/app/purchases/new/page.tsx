@@ -133,7 +133,7 @@ export default function NewPurchasePage() {
       if (found) {
         addProductToInvoice(found);
       } else {
-        alert(`Product with Barcode/SKU "${barcodeScanVal}" not found in wholesale catalog.`);
+        alert(`Product with Barcode/SKU "${barcodeScanVal}" not found in catalog.`);
       }
       setBarcodeScanVal('');
     }
@@ -331,7 +331,7 @@ export default function NewPurchasePage() {
           </button>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-              Wholesale Inflow Entry
+              New Purchase Entry
             </h1>
           </div>
         </div>
@@ -524,9 +524,9 @@ export default function NewPurchasePage() {
                         />
                       </div>
 
-                      {/* Wholesale Price edit */}
+                      {/* Sale Price edit */}
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-[8px] text-slate-500 font-bold uppercase">Wholesale Price:</span>
+                        <span className="text-[8px] text-slate-500 font-bold uppercase">Sale Price:</span>
                         <input
                           type="number"
                           step="0.01"
@@ -694,7 +694,7 @@ export default function NewPurchasePage() {
                 Transaction Notes
               </label>
               <textarea
-                placeholder="Batch numbers, terms..."
+                placeholder="Delivery note, terms..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
@@ -833,7 +833,7 @@ export default function NewPurchasePage() {
                         </svg>
                         <div style={{ fontSize: '10px', color: '#475569', lineHeight: '1.4' }}>
                           128 Industrial Estate, Gate 4, Sector B<br />
-                          Phone: +1 (555) 019-2834 | Email: sales@alphadistributors.com
+                          Phone: +1 (555) 019-2834 | Email: sales@pixenovapos.com
                         </div>
                       </div>
 
@@ -947,7 +947,7 @@ export default function NewPurchasePage() {
 
                   {/* Footer Center message */}
                   <div style={{ textAlign: 'center', fontSize: '9px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '15px', marginTop: '15px' }}>
-                    <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this purchase, please contact <strong>Alpha Distributors</strong>, Phone: +1 (555) 019-2834</p>
+                    <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this purchase, please contact <strong>PIXENOVA POS</strong>, Phone: +1 (555) 019-2834</p>
                     <p style={{ fontStyle: 'italic', fontWeight: 'bold', color: '#1e3a8a', margin: '0' }}>Thank You For Your Business</p>
                   </div>
 

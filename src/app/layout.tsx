@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Alpha Wholesale POS & Inventory',
-  description: 'Production Ready Wholesale POS & Double-Entry Accounting System',
+  title: '1000 AXE PIZZA - POS & Inventory',
+  description: '1000 AXE PIZZA Point of Sale & Accounting System',
 };
 
 export default function RootLayout({

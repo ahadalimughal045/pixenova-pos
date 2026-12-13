@@ -73,7 +73,7 @@ export default function LoginPage() {
               POS & Inventory
             </h1>
             <p className="text-slate-400 text-sm mt-2">
-              Wholesale Management Console
+              Restaurant POS & Management Console
             </p>
           </div>
 

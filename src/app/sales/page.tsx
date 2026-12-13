@@ -54,14 +54,40 @@ export default function SalesHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeInvoice, setActiveInvoice] = useState<SalesInvoice | null>(null);
+  const [printingThermal, setPrintingThermal] = useState(false);
+  const [companyInfo, setCompanyInfo] = useState<{
+    name: string;
+    address: string;
+    phone: string;
+    email: string;
+    terms: string;
+  }>({
+    name: '1000 AXE PIZZA',
+    address: 'Qasimabad, Hyderabad',
+    phone: '0313-3008008 | 0315-5599215 | 0302-2106994',
+    email: 'orders@1000axepizza.pk',
+    terms: 'Thank you for ordering from 1000 AXE PIZZA! Please visit again.',
+  });
 
   const loadInvoices = async () => {
     setLoading(true);
     try {
       if (typeof window !== 'undefined' && window.electron) {
-        const list = await window.electron.invoke('sales:list');
+        const [list, settings] = await Promise.all([
+          window.electron.invoke('sales:list'),
+          window.electron.invoke('settings:get').catch(() => ({})),
+        ]);
         setInvoices(list || []);
         setFilteredInvoices(list || []);
+        if (settings && Object.keys(settings).length > 0) {
+          setCompanyInfo({
+            name: settings['company:name'] || '1000 AXE PIZZA',
+            address: settings['company:address'] || 'Qasimabad, Hyderabad',
+            phone: settings['company:phone'] || '0313-3008008 | 0315-5599215 | 0302-2106994',
+            email: settings['company:email'] || 'orders@1000axepizza.pk',
+            terms: settings['invoice:terms'] || 'Thank you for ordering from 1000 AXE PIZZA! Please visit again.',
+          });
+        }
       }
     } catch (error) {
       console.error('Failed to load sales:', error);
@@ -87,23 +113,26 @@ export default function SalesHistoryPage() {
     setFilteredInvoices(result);
   }, [searchQuery, invoices]);
 
-  const handlePrintA4Invoice = () => {
-    const printContent = document.getElementById('printable-a4-invoice-area');
+  const handlePrintThermalInvoice = async () => {
+    const printContent = document.getElementById('printable-sales-receipt-area');
     if (!printContent) return;
 
-    const win = window.open('', 'PRINT', 'height=800,width=1000');
-    if (win) {
-      win.document.write('<html><head><title>A4 Sales Invoice</title>');
-      win.document.write('<style>body{font-family:Arial,sans-serif;padding:10px;background-color:#fff;color:#0f172a;}@media print{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style>');
-      win.document.write('</head><body>');
-      win.document.write(printContent.innerHTML);
-      win.document.write('</body></html>');
-      win.document.close();
-      win.focus();
-      setTimeout(() => {
-        win.print();
-        win.close();
-      }, 250);
+    setPrintingThermal(true);
+    try {
+      if (typeof window !== 'undefined' && window.electron) {
+        const savedPrinter =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem('pixenova:thermal_printer') || undefined
+            : undefined;
+        await window.electron.invoke('pos:print-thermal', {
+          htmlContent: printContent.innerHTML,
+          deviceName: savedPrinter,
+        });
+      }
+    } catch (error) {
+      console.error('Failed to print thermal receipt:', error);
+    } finally {
+      setPrintingThermal(false);
     }
   };
 
@@ -214,7 +243,7 @@ export default function SalesHistoryPage() {
         </div>
       </div>
 
-      {/* Invoice Details Overlay Modal (A4 Print Preview) */}
+      {/* Invoice Details Overlay Modal (80mm Thermal Receipt Preview) */}
       <AnimatePresence>
         {activeInvoice && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto">
@@ -222,18 +251,19 @@ export default function SalesHistoryPage() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col my-8 max-h-[90vh]"
+              className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col my-8 max-h-[90vh]"
             >
               {/* Modal controls */}
               <div className="flex justify-between items-center border-b border-slate-800 pb-3 flex-shrink-0">
-                <h3 className="font-extrabold text-sm text-slate-200">Invoice Print Preview</h3>
+                <h3 className="font-extrabold text-sm text-slate-200">80mm Thermal Receipt Preview</h3>
                 <div className="flex items-center gap-3">
                   <button
-                    onClick={handlePrintA4Invoice}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 py-1.5 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                    onClick={handlePrintThermalInvoice}
+                    disabled={printingThermal}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 py-1.5 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Printer className="w-4 h-4" />
-                    <span>Print Invoice</span>
+                    <span>{printingThermal ? 'Printing...' : 'Print 80mm Receipt'}</span>
                   </button>
                   <button
                     onClick={() => setActiveInvoice(null)}
@@ -244,142 +274,119 @@ export default function SalesHistoryPage() {
                 </div>
               </div>
 
-              {/* A4 Sheet Body */}
+              {/* 80mm Thermal Sheet Body */}
               <div className="flex-1 overflow-y-auto py-6 px-2 bg-slate-950/40 rounded-2xl mt-4">
                 <div
-                  id="printable-a4-invoice-area"
-                  className="bg-white text-slate-950 p-8 rounded-xl shadow-inner max-w-2xl mx-auto border border-slate-200 text-xs font-sans leading-relaxed text-left"
-                  style={{ fontFamily: 'Arial, sans-serif' }}
+                  id="printable-sales-receipt-area"
+                  style={{ color: '#000000', backgroundColor: '#ffffff' }}
+                  className="bg-white text-black p-4 rounded border border-slate-200 max-w-[80mm] mx-auto text-[10px] font-mono leading-tight shadow-inner text-left"
                 >
-                  {/* Rounded Outer Border */}
-                  <div style={{ border: '2px solid #1e3a8a', borderRadius: '12px', padding: '24px', minHeight: '750px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', boxSizing: 'border-box' }}>
-                    
-                    <div>
-                      {/* Top Header Section */}
-                      <div className="flex justify-between items-start" style={{ marginBottom: '20px' }}>
-                      {/* Left: Company Details & Logo */}
-                      <div style={{ display: 'flex', flexDirection: 'column', color: '#0f172a' }}>
-                        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: '8px', flexShrink: 0 }}>
-                          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#1e3a8a" stroke="#1e3a8a" />
-                          <path d="M12 8v8" stroke="#ffffff" strokeWidth="2.5" />
-                          <path d="M8 12h8" stroke="#ffffff" strokeWidth="2.5" />
-                        </svg>
-                        <div style={{ fontSize: '10px', color: '#475569', lineHeight: '1.4' }}>
-                          128 Industrial Estate, Gate 4, Sector B<br />
-                          Phone: +1 (555) 019-2834 | Email: sales@alphadistributors.com
-                        </div>
-                      </div>
-
-                        {/* Right: Large INVOICE Text + 3-Row Grid Table */}
-                        <div style={{ textAlign: 'right' }}>
-                          <h1 style={{ fontSize: '26px', fontWeight: '900', color: '#1e3a8a', margin: '0 0 10px 0', letterSpacing: '1px' }}>INVOICE</h1>
-                          
-                          <table style={{ borderCollapse: 'collapse', fontSize: '9px', width: '200px', marginLeft: 'auto', border: '1px solid #1e3a8a' }}>
-                            <tbody>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DATE:</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>{new Date(activeInvoice.invoiceDate).toLocaleDateString()}</td>
-                              </tr>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>INVOICE #</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>{activeInvoice.id}</td>
-                              </tr>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DUE DATE:</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>{new Date(activeInvoice.invoiceDate).toLocaleDateString()}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      {/* BILL TO Banner */}
-                      <div style={{ marginBottom: '20px' }}>
-                        <div style={{ backgroundColor: '#1e3a8a', color: '#ffffff', fontWeight: 'bold', padding: '4px 8px', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          BILL TO
-                        </div>
-                        <div style={{ padding: '8px 4px', fontSize: '10px', color: '#334155', lineHeight: '1.4' }}>
-                          <strong style={{ color: '#0f172a', fontSize: '11px' }}>{activeInvoice.customer.name}</strong><br />
-                          {activeInvoice.customer.phone && <span>Phone: {activeInvoice.customer.phone}<br /></span>}
-                          {activeInvoice.customer.address && <span>Address: {activeInvoice.customer.address}<br /></span>}
-                        </div>
-                      </div>
-
-                      {/* Items Table */}
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', border: '1px solid #1e3a8a', marginBottom: '20px' }}>
-                        <thead>
-                          <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
-                            <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'center', width: '30px' }}>NO.</th>
-                            <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'left' }}>DESCRIPTION</th>
-                            <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'center', width: '50px' }}>QTY</th>
-                            <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'right', width: '80px' }}>UNIT PRICE</th>
-                            <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'right', width: '90px' }}>TOTAL</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {activeInvoice.items.map((item, idx) => (
-                            <tr key={item.id} style={{ color: '#334155' }}>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{idx + 1}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', fontWeight: '600', color: '#0f172a' }}>{item.product.name}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{item.quantity} {item.product.unit.name}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right' }}>PKR {item.wholesalePrice.toFixed(2)}</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>PKR {item.total.toFixed(2)}</td>
-                            </tr>
-                          ))}
-                          {/* Fill extra empty rows to match template layout spacing if items are few */}
-                          {Array.from({ length: Math.max(0, 6 - activeInvoice.items.length) }).map((_, i) => (
-                            <tr key={`empty-${i}`} style={{ height: '24px' }}>
-                              <td style={{ border: '1px solid #1e3a8a' }}></td>
-                              <td style={{ border: '1px solid #1e3a8a' }}></td>
-                              <td style={{ border: '1px solid #1e3a8a' }}></td>
-                              <td style={{ border: '1px solid #1e3a8a' }}></td>
-                              <td style={{ border: '1px solid #1e3a8a' }}></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-
-                      {/* Bottom Subtotals Grid */}
-                      <div className="flex justify-end" style={{ marginBottom: '20px' }}>
-                        <table style={{ borderCollapse: 'collapse', fontSize: '10px', width: '220px', border: '1px solid #1e3a8a' }}>
-                          <tbody>
-                            <tr>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>SUB-TOTAL</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>PKR {(activeInvoice.grandTotal - activeInvoice.taxAmount + activeInvoice.discount).toFixed(2)}</td>
-                            </tr>
-                            <tr>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>TAX</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+PKR {activeInvoice.taxAmount.toFixed(2)}</td>
-                            </tr>
-                            {activeInvoice.discount > 0 && (
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DISCOUNT</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#dc2626' }}>-PKR {activeInvoice.discount.toFixed(2)}</td>
-                              </tr>
-                            )}
-                            <tr>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>AMOUNT PAID</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#16a34a', fontWeight: 'bold' }}>PKR {activeInvoice.paidAmount.toFixed(2)}</td>
-                            </tr>
-                            <tr>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>BALANCE DUE</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: activeInvoice.dueAmount > 0 ? '#dc2626' : '#475569', fontWeight: 'bold' }}>PKR {activeInvoice.dueAmount.toFixed(2)}</td>
-                            </tr>
-                            <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', fontWeight: 'bold', textAlign: 'left' }}>TOTAL</td>
-                              <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', textAlign: 'right', fontWeight: 'black' }}>PKR {activeInvoice.grandTotal.toFixed(2)}</td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
+                  <div className="text-center">
+                    <img
+                      src="/logo.jpg"
+                      alt={companyInfo.name}
+                      style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
+                    />
+                    <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '10px', letterSpacing: '0.8px', color: '#000000', textTransform: 'uppercase', marginBottom: '2px' }}>
+                      TASTE THE RUSH
                     </div>
-
-                    {/* Footer Center message */}
-                    <div style={{ textAlign: 'center', fontSize: '9px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '15px', marginTop: '15px' }}>
-                      <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this invoice, please contact <strong>Alpha Distributors</strong>, Phone: +1 (555) 019-2834</p>
-                      <p style={{ fontStyle: 'italic', fontWeight: 'bold', color: '#1e3a8a', margin: '0' }}>Thank You For Your Business</p>
+                    <h2 className="text-xs font-black uppercase tracking-wider">{companyInfo.name}</h2>
+                    <div className="text-[9px] mt-0.5">
+                      {companyInfo.address}<br />
+                      Phone: {companyInfo.phone}
                     </div>
+                  </div>
 
+                  <hr className="border-t border-dashed border-black my-2" />
+
+                  <table className="w-full text-[9px] border-none text-black">
+                    <tbody>
+                      <tr>
+                        <td>Bill Num:</td>
+                        <td className="text-right font-bold">{activeInvoice.id}</td>
+                      </tr>
+                      <tr>
+                        <td>Date:</td>
+                        <td className="text-right">{new Date(activeInvoice.invoiceDate).toLocaleDateString()}</td>
+                      </tr>
+                      <tr>
+                        <td>Order Type:</td>
+                        <td className="text-right">{activeInvoice.customer.name}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <hr className="border-t border-dashed border-black my-2" />
+
+                  <table className="w-full text-[9px] border-none text-black">
+                    <thead>
+                      <tr className="font-bold border-b border-dashed border-black">
+                        <td className="pb-1 text-left">Item</td>
+                        <td className="pb-1 text-center w-8">Qty</td>
+                        <td className="pb-1 text-right w-12">Rate</td>
+                        <td className="pb-1 text-right w-14">Total</td>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeInvoice.items.map((item) => (
+                        <tr key={item.id}>
+                          <td className="py-1">{item.product.name}</td>
+                          <td className="py-1 text-center">{item.quantity}</td>
+                          <td className="py-1 text-right">{item.wholesalePrice.toFixed(0)}</td>
+                          <td className="py-1 text-right font-bold">{item.total.toFixed(0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {activeInvoice.notes && (
+                    <>
+                      <hr className="border-t border-dashed border-black my-2" />
+                      <div style={{ fontSize: '8px', color: '#000000' }}>
+                        <strong>Details:</strong> {activeInvoice.notes}
+                      </div>
+                    </>
+                  )}
+
+                  <hr className="border-t border-dashed border-black my-2" />
+
+                  <table className="w-full text-[9px] border-none text-black">
+                    <tbody>
+                      <tr>
+                        <td>Subtotal:</td>
+                        <td className="text-right">Rs. {(activeInvoice.grandTotal - activeInvoice.taxAmount + activeInvoice.discount).toFixed(0)}</td>
+                      </tr>
+                      {activeInvoice.discount > 0 && (
+                        <tr>
+                          <td>Discount:</td>
+                          <td className="text-right">-Rs. {activeInvoice.discount.toFixed(0)}</td>
+                        </tr>
+                      )}
+                      {activeInvoice.taxAmount > 0 && (
+                        <tr>
+                          <td>Tax:</td>
+                          <td className="text-right">+Rs. {activeInvoice.taxAmount.toFixed(0)}</td>
+                        </tr>
+                      )}
+                      <tr className="font-black border-t border-dashed border-black text-[11px]">
+                        <td className="pt-1">GRAND TOTAL:</td>
+                        <td className="pt-1 text-right">Rs. {activeInvoice.grandTotal.toFixed(0)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <hr className="border-t border-dashed border-black my-2" />
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '8px', fontSize: '8px', color: '#000000' }}>
+                    <div style={{ textAlign: 'left', flex: 1 }}>
+                      <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>*** Thank you! ***</div>
+                      <div>{companyInfo.terms}</div>
+                    </div>
+                    <img
+                      src="/qr.jpg"
+                      alt="Scan QR"
+                      style={{ width: '58px', height: '58px', objectFit: 'contain', borderRadius: '4px', flexShrink: 0 }}
+                    />
                   </div>
                 </div>
               </div>

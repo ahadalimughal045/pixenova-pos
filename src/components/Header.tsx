@@ -1,35 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Sun, Moon, Bell, Search, CheckCircle, AlertTriangle } from 'lucide-react';
-import { useAuth } from './AuthProvider';
+import React, { useState } from 'react';
+import { Sun, Moon, Bell, Search } from 'lucide-react';
 
 export function Header() {
-  const { user } = useAuth();
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [registerInfo, setRegisterInfo] = useState<{ status: string; balance: number }>({
-    status: 'CLOSED',
-    balance: 0,
-  });
-
-  useEffect(() => {
-    async function checkRegister() {
-      if (typeof window !== 'undefined' && window.electron && user) {
-        try {
-          const res = await window.electron.invoke('sales:register-status', user.id);
-          if (res && res.status === 'OPEN') {
-            setRegisterInfo({
-              status: 'OPEN',
-              balance: res.register.currentBalance || 0,
-            });
-          }
-        } catch (e) {
-          console.error('Error fetching register status:', e);
-        }
-      }
-    }
-    checkRegister();
-  }, [user]);
 
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -60,19 +35,6 @@ export function Header() {
 
       {/* Action Tray */}
       <div className="flex items-center gap-4 ml-auto md:ml-0">
-        {/* Cash Register Active Session Indicator */}
-        {registerInfo.status === 'OPEN' ? (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 border border-emerald-800/40 text-emerald-300 text-xs font-semibold">
-            <CheckCircle className="w-3.5 h-3.5" />
-            <span>Till Open: ${registerInfo.balance.toFixed(2)}</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-800/80 text-slate-400 text-xs font-medium">
-            <AlertTriangle className="w-3.5 h-3.5 text-slate-500" />
-            <span>Till Closed</span>
-          </div>
-        )}
-
         {/* Theme Palette Switcher */}
         <button
           onClick={toggleTheme}

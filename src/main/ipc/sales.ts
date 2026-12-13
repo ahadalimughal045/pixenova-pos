@@ -1,5 +1,31 @@
-import { ipcMain } from 'electron';
+import { ipcMain, BrowserWindow, app } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
 import { prisma } from '../db';
+
+function getPublicImageDataUrl(filename: string): string | null {
+  const candidates = [
+    path.join(app.getAppPath(), 'public', filename),
+    path.join(process.cwd(), 'public', filename),
+    path.join(__dirname, '../../out', filename),
+    path.join(process.resourcesPath || '', 'app', 'out', filename),
+  ];
+
+  for (const filePath of candidates) {
+    try {
+      if (filePath && fs.existsSync(filePath)) {
+        const buffer = fs.readFileSync(filePath);
+        const ext = path.extname(filename).toLowerCase() === '.png' ? 'png' : 'jpeg';
+        return `data:image/${ext};base64,${buffer.toString('base64')}`;
+      }
+    } catch {
+      // Ignore unreadable path and try next candidate
+    }
+  }
+  return null;
+}
+
+const THERMAL_PRINTER_NAME_PATTERN = /black\s*copper|bc-?85|pos-?80|pos80|thermal|80mm|receipt/i;
 
 export function registerSalesHandlers() {
   // 1. List Sales Invoices
@@ -86,7 +112,7 @@ export function registerSalesHandlers() {
         data: {
           userId,
           action: 'OPEN_REGISTER',
-          details: `Cash register opened with balance: $${balance}`,
+          details: `Cash register opened with balance: Rs. ${balance}`,
         }
       });
 
@@ -152,7 +178,7 @@ export function registerSalesHandlers() {
         data: {
           userId: register.userId,
           action: 'CLOSE_REGISTER',
-          details: `Cash register closed. Expected Balance: $${currentBalance}. Cash Out: $${finalCashOut}`,
+          details: `Cash register closed. Expected Balance: Rs. ${currentBalance}. Cash Out: Rs. ${finalCashOut}`,
         }
       });
 
@@ -178,16 +204,13 @@ export function registerSalesHandlers() {
         const discountTotal = parseFloat(data.discount) || 0;
         const taxTotal = parseFloat(data.taxAmount) || 0;
 
-        // Verify register is open if paymentMethod is CASH
+        // Attach active register if one exists, without blocking cash sales
         let activeRegisterId: string | null = null;
-        if (data.paymentMethod === 'CASH') {
+        if (data.paymentMethod === 'CASH' && data.userId) {
           const register = await tx.cashRegister.findFirst({
             where: { userId: data.userId, status: 'OPEN' }
           });
-          if (!register) {
-            throw new Error('Payment method is Cash, but no cash register session is open on this terminal. Please open a Cash Register first.');
-          }
-          activeRegisterId = register.id;
+          activeRegisterId = register?.id || null;
         }
 
         // B. Resolve Accounts
@@ -492,6 +515,162 @@ export function registerSalesHandlers() {
     } catch (error: any) {
       console.error('Error creating sales invoice:', error);
       return { success: false, error: error.message };
+    }
+  });
+
+  // 7. List installed printers (for Black Copper BC-85AC / 80mm thermal printer)
+  ipcMain.handle('pos:list-printers', async () => {
+    try {
+      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+      if (!win) return [];
+      const printers = await win.webContents.getPrintersAsync();
+      return printers.map((p) => ({
+        name: p.name,
+        displayName: p.displayName || p.name,
+        isDefault: Boolean((p as Electron.PrinterInfo & { isDefault?: boolean }).isDefault),
+      }));
+    } catch (error) {
+      console.error('Error listing printers:', error);
+      return [];
+    }
+  });
+
+  // 8. Print 80mm Thermal Receipt (Black Copper BC-85AC compatible)
+  ipcMain.handle('pos:print-thermal', async (_event, { htmlContent, deviceName }: { htmlContent: string; deviceName?: string }) => {
+    let printWin: BrowserWindow | null = null;
+    try {
+      const logoDataUrl = getPublicImageDataUrl('logo.jpg');
+      const qrDataUrl = getPublicImageDataUrl('qr.jpg');
+
+      let processedHtml = htmlContent || '';
+      if (logoDataUrl) {
+        processedHtml = processedHtml.replace(/src=["']\/logo\.jpg["']/g, `src="${logoDataUrl}"`);
+      }
+      if (qrDataUrl) {
+        processedHtml = processedHtml.replace(/src=["']\/qr\.jpg["']/g, `src="${qrDataUrl}"`);
+      }
+
+      const fullDocument = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>80mm Thermal Receipt</title>
+<style>
+  @page {
+    size: 80mm auto;
+    margin: 0mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html, body {
+    width: 72mm;
+    margin: 0 auto;
+    padding: 2mm 2mm 8mm 2mm;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #000000;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  h2 {
+    margin: 2px 0;
+    font-size: 14px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #000000;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    color: #000000;
+  }
+  th, td {
+    padding: 2px 1px;
+    vertical-align: top;
+    word-break: break-word;
+  }
+  hr {
+    border: none;
+    border-top: 1px dashed #000000;
+    margin: 6px 0;
+  }
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+  .text-left { text-align: left; }
+  .font-bold, .font-black { font-weight: 700; }
+  .uppercase { text-transform: uppercase; }
+  .w-full { width: 100%; }
+  .pb-1 { padding-bottom: 3px; }
+  .pt-1 { padding-top: 3px; }
+  .py-1 { padding-top: 2px; padding-bottom: 2px; }
+  .mt-0\\.5 { margin-top: 2px; }
+  .my-2 { margin-top: 6px; margin-bottom: 6px; }
+  .border-b { border-bottom: 1px dashed #000000; }
+  .border-t { border-top: 1px dashed #000000; }
+</style>
+</head>
+<body>${processedHtml}</body>
+</html>`;
+
+      printWin = new BrowserWindow({
+        show: false,
+        width: 340,
+        height: 800,
+        webPreferences: {
+          sandbox: true,
+        },
+      });
+
+      await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullDocument)}`);
+
+      const printers = await printWin.webContents.getPrintersAsync();
+      const explicitPrinter = deviceName
+        ? printers.find((p) => p.name === deviceName)?.name
+        : undefined;
+      const detectedThermalPrinter = printers.find((p) =>
+        THERMAL_PRINTER_NAME_PATTERN.test(p.name)
+      )?.name;
+      const targetPrinter = explicitPrinter || detectedThermalPrinter;
+
+      const printResult = await new Promise<{ success: boolean; error?: string }>((resolve) => {
+        if (!printWin) {
+          resolve({ success: false, error: 'Print window was closed.' });
+          return;
+        }
+        printWin.webContents.print(
+          {
+            silent: Boolean(targetPrinter),
+            printBackground: true,
+            deviceName: targetPrinter,
+            margins: { marginType: 'none' },
+            pageSize: { width: 80000, height: 297000 },
+          },
+          (success, failureReason) => {
+            if (success) {
+              resolve({ success: true });
+            } else {
+              resolve({ success: false, error: failureReason || 'Print cancelled or failed.' });
+            }
+          }
+        );
+      });
+
+      return {
+        ...printResult,
+        printedTo: targetPrinter || 'System Print Dialog',
+      };
+    } catch (error: any) {
+      console.error('Error printing 80mm thermal receipt:', error);
+      return { success: false, error: error.message || 'Thermal print failed.' };
+    } finally {
+      if (printWin && !printWin.isDestroyed()) {
+        printWin.close();
+      }
     }
   });
 }

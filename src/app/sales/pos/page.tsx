@@ -16,7 +16,6 @@ import {
   X,
   User,
   Coins,
-  Barcode,
   Sparkles,
   Minus,
   Plus
@@ -30,27 +29,26 @@ interface Customer {
   creditLimit: number;
 }
 
-interface Warehouse {
-  id: string;
-  name: string;
-}
-
 interface Product {
   id: string;
   name: string;
   sku: string;
   barcode: string;
+  description?: string;
   purchasePrice: number;
   wholesalePrice: number;
   retailPrice: number;
   taxPercentage: number;
   currentStock: number;
   unit: { name: string };
+  category?: { id?: string; name: string };
 }
 
 interface SalesLineItem {
+  cartKey: string;
   productId: string;
   name: string;
+  flavour?: string;
   sku: string;
   barcode: string;
   quantity: number;
@@ -63,16 +61,43 @@ interface SalesLineItem {
   currentStock: number;
 }
 
+const COLD_DRINK_FLAVOURS = ['Pepsi', 'Mirinda', 'Coke', '7Up'] as const;
+
+interface DealItemConfig {
+  label: string;
+  kind: 'pizza' | 'drink' | 'fixed';
+  count: number;
+  selections: string[];
+}
+
+const PIZZA_FLAVOURS: Array<{ name: string; spice?: 'mild' | 'spicy' }> = [
+  { name: 'Tikka', spice: 'mild' },
+  { name: 'Fajita', spice: 'mild' },
+  { name: 'Sicilian', spice: 'spicy' },
+  { name: 'Mughlai Peri Kick', spice: 'spicy' },
+  { name: 'Nawabi 1000 AXE', spice: 'spicy' },
+  { name: 'Chicken Supreme', spice: 'mild' },
+  { name: 'Arabian Ranch' },
+  { name: 'Cheese Lover' },
+  { name: 'Italian Bite' },
+  { name: 'Creamy Pro Max', spice: 'mild' },
+  { name: 'Afgani Tikka' },
+  { name: 'Malai Boti' },
+  { name: 'Mamamia Classic', spice: 'spicy' },
+  { name: "Veggie's Blaster", spice: 'mild' },
+  { name: "Creamy & Veggie's", spice: 'spicy' },
+  { name: 'Creamy Tikka', spice: 'mild' },
+  { name: 'Beef Pepperoni', spice: 'spicy' },
+  { name: 'Kababish AXE', spice: 'mild' },
+];
+
 export default function POSPage() {
   const router = useRouter();
   const { user } = useAuth();
 
   // Database options states
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
-  const [register, setRegister] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [checkingOut, setCheckingOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,28 +107,59 @@ export default function POSPage() {
   const [warehouseId, setWarehouseId] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [notes, setNotes] = useState('');
   const [paidAmount, setPaidAmount] = useState(0);
+  const [invoiceDiscount, setInvoiceDiscount] = useState('');
 
-  // Search & Barcode Scan
+  // Search
   const [productSearch, setProductSearch] = useState('');
-  const [barcodeVal, setBarcodeVal] = useState('');
   const [showResults, setShowResults] = useState(false);
-
-  // Quick Register activation states
-  const [openRegisterModal, setOpenRegisterModal] = useState(false);
-  const [openingFloat, setOpeningFloat] = useState('1000');
-  const [registerOpeningLoading, setRegisterOpeningLoading] = useState(false);
 
   // POS Invoice Items
   const [items, setItems] = useState<SalesLineItem[]>([]);
 
-  // Thermal print receipt state
+  // Pizza Flavour Picker Modal state
+  const [flavourModal, setFlavourModal] = useState<{ open: boolean; product: Product | null }>({
+    open: false,
+    product: null,
+  });
+
+  // Deal Items Details Modal state
+  const [dealModal, setDealModal] = useState<{
+    open: boolean;
+    product: Product | null;
+    items: DealItemConfig[];
+    activeItemIdx: number;
+    activeSlotIdx: number;
+  }>({
+    open: false,
+    product: null,
+    items: [],
+    activeItemIdx: 0,
+    activeSlotIdx: 0,
+  });
+
+  // Thermal print receipt state (80mm Black Copper BC-85AC)
   const [printModal, setPrintModal] = useState<{ open: boolean; invoiceId: string | null }>({
     open: false,
     invoiceId: null,
   });
-  const [printTab, setPrintTab] = useState<'A4' | 'THERMAL'>('A4');
+  const [printers, setPrinters] = useState<Array<{ name: string; displayName: string; isDefault: boolean }>>([]);
+  const [selectedPrinter, setSelectedPrinter] = useState('');
+  const [printingThermal, setPrintingThermal] = useState(false);
+  const [printFeedback, setPrintFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [companyInfo, setCompanyInfo] = useState<{
+    name: string;
+    address: string;
+    phone: string;
+    email: string;
+    terms: string;
+  }>({
+    name: '1000 AXE PIZZA',
+    address: 'Qasimabad, Hyderabad',
+    phone: '0313-3008008 | 0315-5599215 | 0302-2106994',
+    email: 'orders@1000axepizza.pk',
+    terms: 'Thank you for ordering from 1000 AXE PIZZA! Please visit again.',
+  });
 
   const loadPOSMeta = async () => {
     if (!user) return;
@@ -111,23 +167,46 @@ export default function POSPage() {
     setErrorMsg(null);
     try {
       if (typeof window !== 'undefined' && window.electron) {
-        const [customerList, meta, productList, regStatus] = await Promise.all([
+        const [customerList, meta, productList, settings, printerList] = await Promise.all([
           window.electron.invoke('parties:list-customers'),
           window.electron.invoke('products:get-metadata'),
           window.electron.invoke('products:list'),
-          window.electron.invoke('sales:register-status', user.id),
+          window.electron.invoke('settings:get').catch(() => ({})),
+          window.electron.invoke('pos:list-printers').catch(() => []),
         ]);
 
-        setCustomers(customerList || []);
-        setWarehouses(meta?.warehouses || []);
+        const installedPrinters: Array<{ name: string; displayName: string; isDefault: boolean }> =
+          printerList || [];
+        setPrinters(installedPrinters);
+        const savedPrinter =
+          typeof window !== 'undefined'
+            ? window.localStorage.getItem('pixenova:thermal_printer') || ''
+            : '';
+        const matchedSaved = installedPrinters.find((p) => p.name === savedPrinter)?.name;
+        const matchedThermal = installedPrinters.find((p) =>
+          /black\s*copper|bc-?85|pos-?80|pos80|thermal|80mm|receipt/i.test(p.name)
+        )?.name;
+        setSelectedPrinter(matchedSaved || matchedThermal || '');
+
+        if (settings && Object.keys(settings).length > 0) {
+          setCompanyInfo({
+            name: settings['company:name'] || '1000 AXE PIZZA',
+            address: settings['company:address'] || 'Qasimabad, Hyderabad',
+            phone: settings['company:phone'] || '0313-3008008 | 0315-5599215 | 0302-2106994',
+            email: settings['company:email'] || 'orders@1000axepizza.pk',
+            terms: settings['invoice:terms'] || 'Thank you for ordering from 1000 AXE PIZZA! Please visit again.',
+          });
+        }
+
+        const loadedCustomers: Customer[] = customerList || [];
+        setCustomers(loadedCustomers);
         setProducts(productList || []);
-        
-        if (regStatus.status === 'OPEN') {
-          setIsRegisterOpen(true);
-          setRegister(regStatus.register);
-        } else {
-          setIsRegisterOpen(false);
-          setRegister(null);
+
+        if (loadedCustomers.length > 0) {
+          const takeaway = loadedCustomers.find((c) =>
+            c.name.toLowerCase().includes('takeaway')
+          );
+          setCustomerId((prev) => prev || takeaway?.id || loadedCustomers[0].id);
         }
 
         if (meta?.warehouses?.length > 0) {
@@ -145,34 +224,86 @@ export default function POSPage() {
     loadPOSMeta();
   }, [user]);
 
-  // Barcode Laser Scanner Emulation
-  const handleBarcodeEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && barcodeVal.trim()) {
-      e.preventDefault();
-      const found = products.find(
-        (p) => p.barcode === barcodeVal.trim() || p.sku === barcodeVal.trim().toUpperCase()
-      );
-      if (found) {
-        addProductToPOS(found);
-      } else {
-        alert(`Product with code "${barcodeVal}" not found in catalog.`);
-      }
-      setBarcodeVal('');
-    }
+  const isPizzaStyleProduct = (prod: Product) => {
+    return prod.category?.name === 'Pizza Crust & Sizes' || prod.sku.startsWith('PZ-');
   };
 
-  const addProductToPOS = (prod: Product) => {
-    const existingIdx = items.findIndex((item) => item.productId === prod.id);
+  const isDealProduct = (prod: Product) => {
+    return (
+      prod.category?.name === 'Special Deals' ||
+      prod.category?.name === 'Double Feast Meal' ||
+      prod.sku.startsWith('DEAL-') ||
+      prod.sku.startsWith('DFM-')
+    );
+  };
+
+  const parseDealItems = (prod: Product): DealItemConfig[] => {
+    const isDoubleFeast =
+      prod.sku.startsWith('DFM-') || prod.category?.name === 'Double Feast Meal';
+
+    const rawParts = isDoubleFeast
+      ? [prod.name.split(' - ')[1]?.trim() || prod.name]
+      : prod.description
+        ? prod.description.split(',').map((s) => s.trim()).filter(Boolean)
+        : [prod.name];
+
+    return rawParts.map((label) => {
+      const qtyMatch = label.match(/^(\d+)\s+/);
+      const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+      const isRoll = /\broll\b/i.test(label);
+      const isPizza = !isRoll && /\bpizza\b/i.test(label);
+      const isDrink = /\bdrink\b/i.test(label);
+      const kind: 'pizza' | 'drink' | 'fixed' = isPizza
+        ? 'pizza'
+        : isDrink
+          ? 'drink'
+          : 'fixed';
+      const count = kind === 'fixed' ? 0 : qty;
+      return {
+        label,
+        kind,
+        count,
+        selections: Array(count).fill(''),
+      };
+    });
+  };
+
+  const handleProductClick = (prod: Product) => {
+    if (isPizzaStyleProduct(prod)) {
+      setFlavourModal({ open: true, product: prod });
+      return;
+    }
+    if (isDealProduct(prod)) {
+      const parsedItems = parseDealItems(prod);
+      const firstConfigurableIdx = parsedItems.findIndex((item) => item.kind !== 'fixed');
+      setDealModal({
+        open: true,
+        product: prod,
+        items: parsedItems,
+        activeItemIdx: firstConfigurableIdx > -1 ? firstConfigurableIdx : 0,
+        activeSlotIdx: 0,
+      });
+      return;
+    }
+    addProductToPOS(prod);
+  };
+
+  const addProductToPOS = (prod: Product, flavour?: string) => {
+    const cartKey = flavour ? `${prod.id}::${flavour}` : prod.id;
+    const displayName = flavour ? `${prod.name} - ${flavour}` : prod.name;
+    const existingIdx = items.findIndex((item) => item.cartKey === cartKey);
+    const totalUsedForProd = items
+      .filter((item) => item.productId === prod.id)
+      .reduce((sum, item) => sum + item.quantity, 0);
+
+    if (totalUsedForProd + 1 > prod.currentStock) {
+      alert(`Insufficient stock. Only ${prod.currentStock} units available for ${prod.name}`);
+      return;
+    }
 
     if (existingIdx > -1) {
       const updated = [...items];
       const item = updated[existingIdx];
-      
-      // Stock availability check
-      if (item.quantity + 1 > prod.currentStock) {
-        alert(`Insufficient stock. Only ${prod.currentStock} units available for ${prod.name}`);
-        return;
-      }
 
       const qty = item.quantity + 1;
       const baseVal = qty * item.wholesalePrice;
@@ -186,19 +317,15 @@ export default function POSPage() {
       };
       setItems(updated);
     } else {
-      // Stock availability check
-      if (prod.currentStock < 1) {
-        alert(`Product "${prod.name}" is completely out of stock.`);
-        return;
-      }
-
       const qty = 1;
       const baseVal = qty * prod.wholesalePrice;
       const tax = baseVal * (prod.taxPercentage / 100);
 
       const newItem: SalesLineItem = {
+        cartKey,
         productId: prod.id,
-        name: prod.name,
+        name: displayName,
+        flavour,
         sku: prod.sku,
         barcode: prod.barcode,
         quantity: qty,
@@ -250,9 +377,15 @@ export default function POSPage() {
 
   // Pricing calculations
   const totalSubtotal = items.reduce((sum, item) => sum + (item.quantity * item.wholesalePrice), 0);
-  const totalDiscount = items.reduce((sum, item) => sum + item.discount, 0);
+  const itemDiscounts = items.reduce((sum, item) => sum + item.discount, 0);
   const totalTax = items.reduce((sum, item) => sum + item.taxAmount, 0);
-  const grandTotal = totalSubtotal - totalDiscount + totalTax;
+  const maxInvoiceDiscount = Math.max(0, totalSubtotal - itemDiscounts + totalTax);
+  const parsedInvoiceDiscount = Math.min(
+    maxInvoiceDiscount,
+    Math.max(0, parseFloat(invoiceDiscount) || 0)
+  );
+  const totalDiscount = itemDiscounts + parsedInvoiceDiscount;
+  const grandTotal = Math.max(0, totalSubtotal - totalDiscount + totalTax);
   const dueAmount = grandTotal - paidAmount;
 
   const handleFullPayment = () => {
@@ -262,20 +395,21 @@ export default function POSPage() {
   // Submit / POS Checkout
   const handleCheckout = async () => {
     if (!customerId) {
-      setErrorMsg('Please select a customer for this wholesale sale.');
+      setErrorMsg('Please select a customer / order type for this sale.');
       return;
     }
     if (items.length === 0) {
       setErrorMsg('Please add products to checkout.');
       return;
     }
-    if (paymentMethod === 'CASH' && !isRegisterOpen) {
-      setErrorMsg('Cash register is CLOSED. Open register session before taking cash payments.');
-      return;
-    }
 
     setCheckingOut(true);
     setErrorMsg(null);
+
+    const flavourSummary = items
+      .filter((item) => item.flavour)
+      .map((item) => `${item.name} x${item.quantity}`)
+      .join(', ');
 
     const payload = {
       userId: user?.id,
@@ -288,7 +422,7 @@ export default function POSPage() {
       paidAmount,
       dueAmount,
       paymentMethod,
-      notes,
+      notes: flavourSummary,
       items: items.map((item) => ({
         productId: item.productId,
         quantity: item.quantity,
@@ -315,59 +449,70 @@ export default function POSPage() {
     }
   };
 
-  const handlePrintReceipt = () => {
+  const handlePrintReceipt = async () => {
     const printContent = document.getElementById('printable-receipt-area');
     if (!printContent) return;
 
-    const win = window.open('', 'PRINT', 'height=600,width=400');
-    if (win) {
-      win.document.write('<html><head><title>Print Thermal Receipt</title>');
-      win.document.write('<style>body{font-family:monospace;width:80mm;padding:5px;font-size:11px;color:#000;}.text-center{text-align:center;}.text-right{text-align:right;}hr{border:none;border-top:1px dashed #000;margin:8px 0;}</style>');
-      win.document.write('</head><body>');
-      win.document.write(printContent.innerHTML);
-      win.document.write('</body></html>');
-      win.document.close();
-      win.focus();
-      setTimeout(() => {
-        win.print();
-        win.close();
-      }, 250);
-    }
-  };
-
-  const handlePrintA4Invoice = () => {
-    const printContent = document.getElementById('printable-a4-invoice-area');
-    if (!printContent) return;
-
-    const win = window.open('', 'PRINT', 'height=850,width=1000');
-    if (win) {
-      win.document.write('<html><head><title>Print A4 Invoice</title>');
-      win.document.write('<style>body{font-family:sans-serif;padding:30px;font-size:12px;color:#333;}table{width:100%;border-collapse:collapse;margin:20px 0;}th,td{border-bottom:1px solid #eee;padding:10px 8px;text-align:left;}th{background-color:#fcfcfc;font-weight:bold;color:#111;border-bottom:2px solid #ddd;}hr{border:none;border-top:1px solid #eaeaea;margin:20px 0;}.text-center{text-align:center;}.text-right{text-align:right;}.font-bold{font-weight:bold;}.flex-between{display:flex;justify-content:space-between;}</style>');
-      win.document.write('</head><body>');
-      win.document.write(printContent.innerHTML);
-      win.document.write('</body></html>');
-      win.document.close();
-      win.focus();
-      setTimeout(() => {
-        win.print();
-        win.close();
-      }, 250);
+    setPrintingThermal(true);
+    setPrintFeedback(null);
+    try {
+      if (typeof window !== 'undefined' && window.electron) {
+        const res = await window.electron.invoke('pos:print-thermal', {
+          htmlContent: printContent.innerHTML,
+          deviceName: selectedPrinter || undefined,
+        });
+        if (res?.success) {
+          setPrintFeedback({
+            type: 'success',
+            message: `Printed 80mm receipt (${res.printedTo || 'Thermal Printer'}).`,
+          });
+        } else {
+          setPrintFeedback({
+            type: 'error',
+            message: res?.error || 'Could not print receipt. Check USB printer connection/driver.',
+          });
+        }
+      }
+    } catch (err: any) {
+      setPrintFeedback({
+        type: 'error',
+        message: err?.message || 'Thermal print failed.',
+      });
+    } finally {
+      setPrintingThermal(false);
     }
   };
 
   const handleClosePrintModal = () => {
     setPrintModal({ open: false, invoiceId: null });
+    setPrintFeedback(null);
     setItems([]); // Clear cart
     setPaidAmount(0);
-    setNotes('');
+    setInvoiceDiscount('');
     loadPOSMeta(); // Refresh stocks list
   };
 
+  const availableFlavours = React.useMemo(() => {
+    const dbFlavours = products
+      .filter((p) => p.category?.name === 'Pizza Flavours' || p.sku.startsWith('FLV-'))
+      .map((p) => p.name.replace(/^Pizza Flavour:\s*/i, '').trim())
+      .filter(Boolean);
+
+    const existingLower = new Set(PIZZA_FLAVOURS.map((f) => f.name.toLowerCase()));
+    const extraFlavours = dbFlavours
+      .filter((name) => !existingLower.has(name.toLowerCase()))
+      .map((name) => ({ name }));
+
+    return [...PIZZA_FLAVOURS, ...extraFlavours];
+  }, [products]);
+
   const displayedProducts = products.filter(
     (p) =>
-      p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.sku.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.barcode.includes(productSearch)
+      p.category?.name !== 'Pizza Flavours' &&
+      !p.sku.startsWith('FLV-') &&
+      (p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+        p.sku.toLowerCase().includes(productSearch.toLowerCase()) ||
+        p.barcode.includes(productSearch))
   );
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
@@ -382,7 +527,7 @@ export default function POSPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto h-[calc(100vh-7rem)] flex flex-col overflow-hidden">
+    <div className="space-y-6 max-w-7xl mx-auto h-[calc(100vh-3rem)] flex flex-col overflow-hidden">
       {/* Title & Till Alert */}
       <div className="flex justify-between items-center flex-shrink-0">
         <div className="flex items-center gap-3">
@@ -394,21 +539,10 @@ export default function POSPage() {
           </button>
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-indigo-100 to-slate-200">
-              Wholesale POS Station
+              Sale Invoice
             </h1>
           </div>
         </div>
-
-        {/* Cash Register State Warning */}
-        {!isRegisterOpen && (
-          <button
-            onClick={() => setOpenRegisterModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-950/40 border border-amber-800/45 text-amber-300 text-xs font-bold hover:bg-amber-900/30 transition cursor-pointer"
-          >
-            <AlertCircle className="w-4 h-4 text-amber-400 animate-pulse" />
-            <span>Register is Closed. Click to Open Shift.</span>
-          </button>
-        )}
       </div>
 
       {errorMsg && (
@@ -422,31 +556,16 @@ export default function POSPage() {
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 overflow-hidden">
         {/* Left Side: Product Grid Catalog & Search */}
         <div className="lg:col-span-2 flex flex-col space-y-4 overflow-hidden h-full">
-          {/* Search Inputs */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-shrink-0">
-            {/* Barcode scanner box */}
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Barcode className="h-4.5 w-4.5 text-indigo-400" />
-              </span>
-              <input
-                type="text"
-                placeholder="Laser Barcode Scan..."
-                value={barcodeVal}
-                onChange={(e) => setBarcodeVal(e.target.value)}
-                onKeyDown={handleBarcodeEnter}
-                className="w-full bg-slate-900/40 border border-slate-800 rounded-xl py-2.5 pl-9 pr-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-
+          {/* Search Input */}
+          <div className="flex-shrink-0">
             {/* General Catalog Search */}
-            <div className="relative md:col-span-2">
+            <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <Search className="h-4.5 w-4.5 text-slate-500" />
               </span>
               <input
                 type="text"
-                placeholder="Search products by Name/SKU..."
+                placeholder="Search menu items by Name/SKU..."
                 value={productSearch}
                 onChange={(e) => {
                   setProductSearch(e.target.value);
@@ -468,11 +587,13 @@ export default function POSPage() {
             <div className="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 pr-1">
               {displayedProducts.map((p) => {
                 const isOutOfStock = p.currentStock <= 0;
+                const isPizza = isPizzaStyleProduct(p);
+                const isDeal = isDealProduct(p);
                 return (
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => addProductToPOS(p)}
+                    onClick={() => handleProductClick(p)}
                     disabled={isOutOfStock}
                     className="text-left p-3.5 rounded-2xl border border-slate-800 bg-slate-950/40 hover:bg-slate-950 transition flex flex-col justify-between h-28 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed group hover:border-indigo-500/50"
                   >
@@ -489,15 +610,19 @@ export default function POSPage() {
                       <span className="text-[11px] font-black text-emerald-500 font-mono">
                         PKR {p.wholesalePrice.toFixed(2)}
                       </span>
-                      <span
-                        className={`text-[8px] font-extrabold px-2 py-0.5 rounded font-mono ${
-                          isOutOfStock
-                            ? 'bg-rose-950/40 text-rose-400 border border-rose-900/20'
-                            : 'bg-slate-900 text-slate-400 border border-slate-800/60'
-                        }`}
-                      >
-                        Qty: {p.currentStock}
-                      </span>
+                      {isOutOfStock ? (
+                        <span className="text-[8px] font-extrabold px-2 py-0.5 rounded font-mono bg-rose-950/40 text-rose-400 border border-rose-900/20">
+                          Out of Stock
+                        </span>
+                      ) : isPizza ? (
+                        <span className="text-[8px] font-extrabold px-2 py-0.5 rounded font-mono bg-indigo-950/40 text-indigo-400 border border-indigo-900/30">
+                          Pick Flavour
+                        </span>
+                      ) : isDeal ? (
+                        <span className="text-[8px] font-extrabold px-2 py-0.5 rounded font-mono bg-amber-950/40 text-amber-400 border border-amber-900/30">
+                          View Items
+                        </span>
+                      ) : null}
                     </div>
                   </button>
                 );
@@ -519,7 +644,7 @@ export default function POSPage() {
               <div className="flex items-center gap-2">
                 <ShoppingCart className="w-4 h-4 text-indigo-400 animate-pulse" />
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
-                  Wholesale Receipt
+                  Order Receipt
                 </h3>
               </div>
               <span className="text-[10px] bg-slate-950 text-indigo-400 px-2 py-0.5 rounded font-bold">
@@ -532,7 +657,7 @@ export default function POSPage() {
               {items.length > 0 ? (
                 items.map((item, idx) => (
                   <div
-                    key={item.productId}
+                    key={item.cartKey}
                     className="p-3 bg-slate-950/60 border border-slate-800 rounded-xl space-y-2 hover:border-slate-700 transition"
                   >
                     <div className="flex justify-between items-start gap-1">
@@ -541,7 +666,7 @@ export default function POSPage() {
                           {item.name}
                         </h4>
                         <span className="text-[8px] text-slate-500 block uppercase font-mono">
-                          {item.sku} | Stock: {item.currentStock}
+                          {item.sku}
                         </span>
                       </div>
                       <button
@@ -631,17 +756,16 @@ export default function POSPage() {
             {/* Customer Select */}
             <div className="space-y-1">
               <label className="text-[9px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                Wholesale Customer *
+                Order Type / Customer *
               </label>
               <select
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-[11px] text-slate-200 focus:outline-none"
               >
-                <option value="">Select Customer</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.phone})
+                    {c.name}
                   </option>
                 ))}
               </select>
@@ -650,24 +774,6 @@ export default function POSPage() {
                   Credit Limit: PKR {selectedCustomer.creditLimit.toFixed(2)}
                 </div>
               )}
-            </div>
-
-            {/* Warehouse Select */}
-            <div className="space-y-1">
-              <label className="text-[9px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                Source Warehouse
-              </label>
-              <select
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-[11px] text-slate-200 focus:outline-none"
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
             </div>
 
             {/* Payment Method */}
@@ -686,29 +792,26 @@ export default function POSPage() {
               </select>
             </div>
 
-            {/* Notes */}
-            <div className="space-y-1">
-              <label className="text-[9px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                Receipt Notes
-              </label>
-              <textarea
-                placeholder="Shipping details, challan numbers..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-[11px] text-slate-200 focus:outline-none resize-none"
-              />
-            </div>
-
             {/* Calculations Summary */}
             <div className="border-t border-slate-800 pt-3.5 space-y-2 text-[11px] font-medium text-slate-400">
               <div className="flex justify-between">
                 <span>Subtotal:</span>
                 <span className="font-mono">PKR {totalSubtotal.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between text-rose-400">
-                <span>Discount:</span>
-                <span className="font-mono">-PKR {totalDiscount.toFixed(2)}</span>
+              <div className="flex justify-between items-center text-rose-400">
+                <span>Discount (PKR):</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[10px]">-PKR</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="0"
+                    value={invoiceDiscount}
+                    onChange={(e) => setInvoiceDiscount(e.target.value)}
+                    className="w-24 bg-slate-950 border border-slate-800 rounded-lg py-1 px-2 text-right font-mono text-[11px] font-bold text-rose-400 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
               </div>
               <div className="flex justify-between">
                 <span>Tax:</span>
@@ -771,52 +874,27 @@ export default function POSPage() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-4xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col max-h-[90vh]"
+              className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col max-h-[90vh]"
             >
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-800 pb-3 gap-3 flex-shrink-0">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-800 pb-3 gap-3 flex-shrink-0">
                 <div className="text-left">
-                  <h3 className="font-extrabold text-sm text-slate-200">Invoice Complete</h3>
-                  <p className="text-[10px] text-slate-500 font-mono">Invoice Number: {printModal.invoiceId}</p>
+                  <h3 className="font-extrabold text-sm text-slate-200">80mm Thermal Receipt</h3>
+                  <p className="text-[10px] text-slate-500 font-mono">Bill #: {printModal.invoiceId}</p>
                 </div>
 
-                {/* Tab select buttons */}
-                <div className="flex gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800 flex-shrink-0">
+                <div className="flex items-center gap-2 flex-shrink-0 ml-auto sm:ml-0">
                   <button
-                    onClick={() => setPrintTab('A4')}
-                    className={`py-1.5 px-4 rounded-lg font-bold text-[10px] uppercase cursor-pointer transition ${
-                      printTab === 'A4' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                    onClick={handlePrintReceipt}
+                    disabled={printingThermal}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-4 py-2 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow disabled:opacity-50"
                   >
-                    A4 Paper Bill
-                  </button>
-                  <button
-                    onClick={() => setPrintTab('THERMAL')}
-                    className={`py-1.5 px-4 rounded-lg font-bold text-[10px] uppercase cursor-pointer transition ${
-                      printTab === 'THERMAL' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    80mm Receipt
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0 ml-auto md:ml-0">
-                  {printTab === 'A4' ? (
-                    <button
-                      onClick={handlePrintA4Invoice}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 py-1.5 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow"
-                    >
+                    {printingThermal ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
                       <Printer className="w-4 h-4" />
-                      <span>Print A4 Invoice</span>
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handlePrintReceipt}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-3.5 py-1.5 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow"
-                    >
-                      <Printer className="w-4 h-4" />
-                      <span>Print 80mm Receipt</span>
-                    </button>
-                  )}
+                    )}
+                    <span>{printingThermal ? 'Printing...' : 'Print 80mm Receipt'}</span>
+                  </button>
                   <button
                     onClick={handleClosePrintModal}
                     className="text-slate-400 hover:text-slate-200 cursor-pointer p-1"
@@ -826,171 +904,73 @@ export default function POSPage() {
                 </div>
               </div>
 
-              {/* Modal body based on tab */}
-              <div className="flex-1 overflow-y-auto py-6 px-2 bg-slate-950/40 rounded-2xl mt-4 min-h-0">
-                {printTab === 'A4' ? (
-                  /* A4 Printable structure */
-                  <div
-                    id="printable-a4-invoice-area"
-                    className="bg-white text-slate-950 p-8 rounded-xl shadow-inner max-w-2xl mx-auto border border-slate-200 text-xs font-sans leading-relaxed text-left"
-                    style={{ fontFamily: 'Arial, sans-serif' }}
-                  >
-                    {/* Rounded Outer Border */}
-                    <div style={{ border: '2px solid #1e3a8a', borderRadius: '12px', padding: '24px', minHeight: '750px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', boxSizing: 'border-box' }}>
-                      
-                      <div>
-                        {/* Top Header Section */}
-                        <div className="flex justify-between items-start" style={{ marginBottom: '20px' }}>
-                          {/* Left: Company Details & Logo */}
-                          <div style={{ display: 'flex', flexDirection: 'column', color: '#0f172a' }}>
-                            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: '8px', flexShrink: 0 }}>
-                              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="#1e3a8a" stroke="#1e3a8a" />
-                              <path d="M12 8v8" stroke="#ffffff" strokeWidth="2.5" />
-                              <path d="M8 12h8" stroke="#ffffff" strokeWidth="2.5" />
-                            </svg>
-                            <div style={{ fontSize: '10px', color: '#475569', lineHeight: '1.4' }}>
-                              128 Industrial Estate, Gate 4, Sector B<br />
-                              Phone: +1 (555) 019-2834 | Email: sales@alphadistributors.com
-                            </div>
-                          </div>
+              {/* 80mm Printer Selection Bar */}
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 flex-shrink-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                  Printer (80mm):
+                </span>
+                <select
+                  value={selectedPrinter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedPrinter(val);
+                    if (typeof window !== 'undefined') {
+                      window.localStorage.setItem('pixenova:thermal_printer', val);
+                    }
+                  }}
+                  className="flex-1 bg-slate-900 border border-slate-800 rounded-lg py-1.5 px-2.5 text-[11px] font-semibold text-slate-200 focus:outline-none"
+                >
+                  <option value="">Auto-Detect Thermal / System Print Dialog</option>
+                  {printers.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.displayName} {p.isDefault ? '(Default)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                          {/* Right: Large INVOICE Text + 3-Row Grid Table */}
-                          <div style={{ textAlign: 'right' }}>
-                            <h1 style={{ fontSize: '26px', fontWeight: '900', color: '#1e3a8a', margin: '0 0 10px 0', letterSpacing: '1px' }}>INVOICE</h1>
-                            
-                            <table style={{ borderCollapse: 'collapse', fontSize: '9px', width: '200px', marginLeft: 'auto', border: '1px solid #1e3a8a' }}>
-                              <tbody>
-                                <tr>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DATE:</td>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>{new Date().toLocaleDateString()}</td>
-                                </tr>
-                                <tr>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>INVOICE #</td>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>{printModal.invoiceId}</td>
-                                </tr>
-                                <tr>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DUE DATE:</td>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>{new Date().toLocaleDateString()}</td>
-                                </tr>
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
+              {printFeedback && (
+                <div
+                  className={`mt-2.5 rounded-xl px-3 py-2 text-[11px] font-semibold flex-shrink-0 border ${
+                    printFeedback.type === 'success'
+                      ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-300'
+                      : 'bg-rose-950/40 border-rose-800/50 text-rose-300'
+                  }`}
+                >
+                  {printFeedback.message}
+                </div>
+              )}
 
-                        {/* BILL TO Banner */}
-                        <div style={{ marginBottom: '20px' }}>
-                          <div style={{ backgroundColor: '#1e3a8a', color: '#ffffff', fontWeight: 'bold', padding: '4px 8px', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                            BILL TO
-                          </div>
-                          <div style={{ padding: '8px 4px', fontSize: '10px', color: '#334155', lineHeight: '1.4' }}>
-                            <strong style={{ color: '#0f172a', fontSize: '11px' }}>{selectedCustomer?.name || 'Walk-In Customer'}</strong><br />
-                            {selectedCustomer?.phone && <span>Phone: {selectedCustomer.phone}<br /></span>}
-                            {selectedCustomer?.address && <span>Address: {selectedCustomer.address}<br /></span>}
-                          </div>
-                        </div>
-
-                        {/* Items Table */}
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', border: '1px solid #1e3a8a', marginBottom: '20px' }}>
-                          <thead>
-                            <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
-                              <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'center', width: '30px' }}>NO.</th>
-                              <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'left' }}>DESCRIPTION</th>
-                              <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'center', width: '50px' }}>QTY</th>
-                              <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'right', width: '80px' }}>UNIT PRICE</th>
-                              <th style={{ border: '1px solid #1e3a8a', padding: '6px', textAlign: 'right', width: '90px' }}>TOTAL</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {items.map((item, idx) => (
-                              <tr key={item.productId} style={{ color: '#334155' }}>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{idx + 1}</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px', fontWeight: '600', color: '#0f172a' }}>{item.name}</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'center' }}>{item.quantity} {item.unitName}</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right' }}>PKR {item.wholesalePrice.toFixed(2)}</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px', textAlign: 'right', fontWeight: 'bold', color: '#0f172a' }}>PKR {item.total.toFixed(2)}</td>
-                              </tr>
-                            ))}
-                            {/* Fill extra empty rows to match template layout spacing if items are few */}
-                            {Array.from({ length: Math.max(0, 6 - items.length) }).map((_, i) => (
-                              <tr key={`empty-${i}`} style={{ height: '24px' }}>
-                                <td style={{ border: '1px solid #1e3a8a' }}></td>
-                                <td style={{ border: '1px solid #1e3a8a' }}></td>
-                                <td style={{ border: '1px solid #1e3a8a' }}></td>
-                                <td style={{ border: '1px solid #1e3a8a' }}></td>
-                                <td style={{ border: '1px solid #1e3a8a' }}></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-
-                        {/* Bottom Subtotals Grid */}
-                        <div className="flex justify-end" style={{ marginBottom: '20px' }}>
-                          <table style={{ borderCollapse: 'collapse', fontSize: '10px', width: '220px', border: '1px solid #1e3a8a' }}>
-                            <tbody>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>SUB-TOTAL</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a', fontStyle: 'normal' }}>PKR {totalSubtotal.toFixed(2)}</td>
-                              </tr>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>TAX</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#0f172a' }}>+PKR {totalTax.toFixed(2)}</td>
-                              </tr>
-                              {totalDiscount > 0 && (
-                                <tr>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>DISCOUNT</td>
-                                  <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#dc2626' }}>-PKR {totalDiscount.toFixed(2)}</td>
-                                </tr>
-                              )}
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>AMOUNT PAID</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: '#16a34a', fontWeight: 'bold' }}>PKR {paidAmount.toFixed(2)}</td>
-                              </tr>
-                              <tr>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', fontWeight: 'bold', color: '#1e3a8a', textAlign: 'left', backgroundColor: '#f8fafc' }}>BALANCE DUE</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '4px 6px', textAlign: 'right', color: dueAmount > 0 ? '#dc2626' : '#475569', fontWeight: 'bold' }}>PKR {dueAmount.toFixed(2)}</td>
-                              </tr>
-                              <tr style={{ backgroundColor: '#1e3a8a', color: '#ffffff' }}>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', fontWeight: 'bold', textAlign: 'left' }}>TOTAL</td>
-                                <td style={{ border: '1px solid #1e3a8a', padding: '5px 6px', textAlign: 'right', fontWeight: 'black' }}>PKR {grandTotal.toFixed(2)}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      {/* Footer Center message */}
-                      <div style={{ textAlign: 'center', fontSize: '9px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '15px', marginTop: '15px' }}>
-                        <p style={{ margin: '0 0 4px 0' }}>If you have any questions about this invoice, please contact <strong>Alpha Distributors</strong>, Phone: +1 (555) 019-2834</p>
-                        <p style={{ fontStyle: 'italic', fontWeight: 'bold', color: '#1e3a8a', margin: '0' }}>Thank You For Your Business</p>
-                      </div>
-
-                    </div>
-                  </div>
-                ) : (
-                  /* Thermal Receipt structure */
-                  <div
-                    id="printable-receipt-area"
-                    className="bg-white text-slate-950 p-5 rounded border border-slate-200 max-w-[80mm] mx-auto text-[10px] font-mono leading-tight shadow-inner text-left"
-                  >
+              {/* Thermal Receipt Body */}
+              <div className="flex-1 overflow-y-auto py-5 px-2 bg-slate-950/40 rounded-2xl mt-3 min-h-0">
+                <div
+                  id="printable-receipt-area"
+                  style={{ color: '#000000', backgroundColor: '#ffffff' }}
+                  className="bg-white text-black p-4 rounded border border-slate-200 max-w-[80mm] mx-auto text-[10px] font-mono leading-tight shadow-inner text-left"
+                >
                     <div className="text-center">
-                      <h2 className="text-xs font-black uppercase tracking-wider">Alpha Distributors</h2>
+                      <img
+                        src="/logo.jpg"
+                        alt={companyInfo.name}
+                        style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
+                      />
+                      <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '10px', letterSpacing: '0.8px', color: '#000000', textTransform: 'uppercase', marginBottom: '2px' }}>
+                        TASTE THE RUSH
+                      </div>
+                      <h2 className="text-xs font-black uppercase tracking-wider">{companyInfo.name}</h2>
                       <div className="text-[9px] mt-0.5">
-                        128 Industrial Complex, Gate 4<br />
-                        Phone: +1 (555) 019-2834
+                        {companyInfo.address}<br />
+                        Phone: {companyInfo.phone}
                       </div>
                     </div>
                     
-                    <hr className="border-t border-dashed border-slate-300 my-2" />
+                    <hr className="border-t border-dashed border-black my-2" />
                     
-                    <table className="w-full text-[9px] border-none text-slate-800">
+                    <table className="w-full text-[9px] border-none text-black">
                       <tbody>
                         <tr>
-                          <td>Cashier ID:</td>
+                          <td>Cashier:</td>
                           <td className="text-right">{user?.name}</td>
-                        </tr>
-                        <tr>
-                          <td>Register Session:</td>
-                          <td className="text-right">{register?.id ? `Session #${register.id.slice(0,6)}` : 'N/A'}</td>
                         </tr>
                         <tr>
                           <td>Bill Num:</td>
@@ -1001,76 +981,88 @@ export default function POSPage() {
                           <td className="text-right">{new Date().toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td>Client:</td>
-                          <td className="text-right">{selectedCustomer?.name || 'Walk-In'}</td>
+                          <td>Order Type:</td>
+                          <td className="text-right">{selectedCustomer?.name || 'Takeaway'}</td>
                         </tr>
                       </tbody>
                     </table>
 
-                    <hr className="border-t border-dashed border-slate-300 my-2" />
+                    <hr className="border-t border-dashed border-black my-2" />
 
-                    <table className="w-full text-[9px] border-none text-slate-900">
+                    <table className="w-full text-[9px] border-none text-black">
                       <thead>
-                        <tr className="font-bold border-b border-dashed border-slate-300">
+                        <tr className="font-bold border-b border-dashed border-black">
                           <td className="pb-1 text-left">Item</td>
                           <td className="pb-1 text-center w-8">Qty</td>
-                          <td className="pb-1 text-right w-12">Price</td>
-                          <td className="pb-1 text-right w-16">Total</td>
+                          <td className="pb-1 text-right w-12">Rate</td>
+                          <td className="pb-1 text-right w-14">Total</td>
                         </tr>
                       </thead>
                       <tbody>
                         {items.map((item) => (
-                          <tr key={item.productId}>
+                          <tr key={item.cartKey}>
                             <td className="py-1">{item.name}</td>
                             <td className="py-1 text-center">{item.quantity}</td>
-                            <td className="py-1 text-right">PKR {item.wholesalePrice.toFixed(2)}</td>
-                            <td className="py-1 text-right font-bold">PKR {item.total.toFixed(2)}</td>
+                            <td className="py-1 text-right">{item.wholesalePrice.toFixed(0)}</td>
+                            <td className="py-1 text-right font-bold">{item.total.toFixed(0)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
 
-                    <hr className="border-t border-dashed border-slate-300 my-2" />
+                    <hr className="border-t border-dashed border-black my-2" />
 
-                    <table className="w-full text-[9px] border-none text-slate-950">
+                    <table className="w-full text-[9px] border-none text-black">
                       <tbody>
                         <tr>
                           <td>Subtotal:</td>
-                          <td className="text-right">PKR {totalSubtotal.toFixed(2)}</td>
+                          <td className="text-right">Rs. {totalSubtotal.toFixed(0)}</td>
                         </tr>
                         {totalDiscount > 0 && (
                           <tr>
-                            <td>Discounts:</td>
-                            <td className="text-right">-PKR {totalDiscount.toFixed(2)}</td>
+                            <td>Discount:</td>
+                            <td className="text-right">-Rs. {totalDiscount.toFixed(0)}</td>
                           </tr>
                         )}
-                        <tr>
-                          <td>Sales Tax:</td>
-                          <td className="text-right">+PKR {totalTax.toFixed(2)}</td>
-                        </tr>
-                        <tr className="font-black border-t border-dashed border-slate-300 text-[10px]">
+                        {totalTax > 0 && (
+                          <tr>
+                            <td>Tax:</td>
+                            <td className="text-right">+Rs. {totalTax.toFixed(0)}</td>
+                          </tr>
+                        )}
+                        <tr className="font-black border-t border-dashed border-black text-[11px]">
                           <td className="pt-1">GRAND TOTAL:</td>
-                          <td className="pt-1 text-right">PKR {grandTotal.toFixed(2)}</td>
+                          <td className="pt-1 text-right">Rs. {grandTotal.toFixed(0)}</td>
                         </tr>
-                        <tr className="text-slate-700">
-                          <td>Cash Paid:</td>
-                          <td className="text-right">PKR {paidAmount.toFixed(2)}</td>
-                        </tr>
-                        <tr className="text-slate-700 font-bold">
-                          <td>Balance Due:</td>
-                          <td className="text-right">PKR {dueAmount.toFixed(2)}</td>
-                        </tr>
+                        {paidAmount > 0 && (
+                          <>
+                            <tr>
+                              <td>Paid:</td>
+                              <td className="text-right">Rs. {paidAmount.toFixed(0)}</td>
+                            </tr>
+                            <tr className="font-bold">
+                              <td>Balance Due:</td>
+                              <td className="text-right">Rs. {dueAmount.toFixed(0)}</td>
+                            </tr>
+                          </>
+                        )}
                       </tbody>
                     </table>
 
-                    <hr className="border-t border-dashed border-slate-300 my-2" />
+                    <hr className="border-t border-dashed border-black my-2" />
 
-                    <div className="text-center text-[8px] text-slate-600 space-y-0.5">
-                      <div className="font-bold">*** Thank you for your business! ***</div>
-                      <div>Exchange is valid within 7 business days with receipt.</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '8px', fontSize: '8px', color: '#000000' }}>
+                      <div style={{ textAlign: 'left', flex: 1 }}>
+                        <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>*** Thank you! ***</div>
+                        <div>{companyInfo.terms}</div>
+                      </div>
+                      <img
+                        src="/qr.jpg"
+                        alt="Scan QR"
+                        style={{ width: '58px', height: '58px', objectFit: 'contain', borderRadius: '4px', flexShrink: 0 }}
+                      />
                     </div>
                   </div>
-                )}
               </div>
 
               {/* Action buttons */}
@@ -1087,97 +1079,401 @@ export default function POSPage() {
         )}
       </AnimatePresence>
 
-      {/* Quick Register Activation Modal */}
+      {/* Pizza Flavour Picker Modal */}
       <AnimatePresence>
-        {openRegisterModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        {flavourModal.open && flavourModal.product && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4 text-left"
+              className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 max-h-[88vh] flex flex-col text-left"
             >
-              <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-                <h3 className="font-extrabold text-sm text-slate-200">Open Cash Register Shift</h3>
+              <div className="flex justify-between items-start border-b border-slate-800 pb-4 flex-shrink-0">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                    Extreme Pizza Flavours
+                  </span>
+                  <h3 className="font-extrabold text-lg text-slate-100 mt-0.5">
+                    {flavourModal.product.name}
+                  </h3>
+                  <p className="text-xs font-bold text-emerald-400 font-mono mt-0.5">
+                    PKR {flavourModal.product.wholesalePrice.toFixed(2)} — Select a flavour to add
+                  </p>
+                </div>
                 <button
-                  onClick={() => setOpenRegisterModal(false)}
-                  className="text-slate-400 hover:text-slate-200 cursor-pointer"
+                  type="button"
+                  onClick={() => setFlavourModal({ open: false, product: null })}
+                  className="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-800/60 transition cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!user) return;
-                  setRegisterOpeningLoading(true);
-                  try {
-                    if (typeof window !== 'undefined' && window.electron) {
-                      const res = await window.electron.invoke('sales:open-register', {
-                        userId: user.id,
-                        openingBalance: parseFloat(openingFloat) || 0,
-                      });
-                      if (res.success) {
-                        setIsRegisterOpen(true);
-                        setRegister(res.register);
-                        setOpenRegisterModal(false);
-                      } else {
-                        alert(res.error || 'Failed to open register.');
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1 min-h-0">
+                {availableFlavours.map((flavour) => (
+                  <button
+                    key={flavour.name}
+                    type="button"
+                    onClick={() => {
+                      if (flavourModal.product) {
+                        addProductToPOS(flavourModal.product, flavour.name);
                       }
-                    }
-                  } catch (err: any) {
-                    alert(err.message || 'Error occurred.');
-                  } finally {
-                    setRegisterOpeningLoading(false);
-                  }
-                }}
-                className="space-y-4"
-              >
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                    Opening Float / Cash in Drawer ($)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={openingFloat}
-                    onChange={(e) => setOpeningFloat(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-4 text-xs font-bold text-slate-200 focus:outline-none"
-                    placeholder="0.00"
-                  />
-                  <p className="text-[9px] text-slate-500 px-1 pt-1 leading-normal">
-                    Enter the starting cash count present in the drawer for this POS station till shift.
-                  </p>
-                </div>
+                      setFlavourModal({ open: false, product: null });
+                    }}
+                    className="p-3.5 rounded-2xl border border-slate-800 bg-slate-950/60 hover:bg-indigo-950/40 hover:border-indigo-500/60 transition text-left flex items-center justify-between gap-2 cursor-pointer group"
+                  >
+                    <span className="font-bold text-xs text-slate-200 group-hover:text-indigo-300 transition">
+                      {flavour.name}
+                    </span>
+                    {flavour.spice === 'spicy' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-400 border border-rose-800/40 font-bold flex-shrink-0">
+                        Spicy
+                      </span>
+                    )}
+                    {flavour.spice === 'mild' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 font-bold flex-shrink-0">
+                        Mild
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
 
-                <div className="flex gap-3 pt-3">
+              <div className="flex justify-end pt-2 border-t border-slate-800 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setFlavourModal({ open: false, product: null })}
+                  className="px-5 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-950 font-bold text-xs transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Deal Items Details Modal */}
+      <AnimatePresence>
+        {dealModal.open && dealModal.product && (() => {
+          const activeDealItem = dealModal.items[dealModal.activeItemIdx];
+          const closeDealModal = () =>
+            setDealModal({
+              open: false,
+              product: null,
+              items: [],
+              activeItemIdx: 0,
+              activeSlotIdx: 0,
+            });
+
+          const handleSelectDealSlotOption = (optionName: string) => {
+            setDealModal((prev) => {
+              const updatedItems = prev.items.map((item, idx) => {
+                if (idx !== prev.activeItemIdx) return item;
+                const nextSelections = [...item.selections];
+                nextSelections[prev.activeSlotIdx] = optionName;
+                return { ...item, selections: nextSelections };
+              });
+
+              const currentItem = updatedItems[prev.activeItemIdx];
+              let nextItemIdx = prev.activeItemIdx;
+              let nextSlotIdx = prev.activeSlotIdx;
+
+              if (currentItem) {
+                const nextEmptyInCurrent = currentItem.selections.findIndex((s) => !s);
+                if (nextEmptyInCurrent !== -1) {
+                  nextSlotIdx = nextEmptyInCurrent;
+                } else if (prev.activeSlotIdx + 1 < currentItem.count) {
+                  nextSlotIdx = prev.activeSlotIdx + 1;
+                } else {
+                  const nextUnfinishedItem = updatedItems.findIndex(
+                    (it, i) => i > prev.activeItemIdx && it.kind !== 'fixed' && it.selections.some((s) => !s)
+                  );
+                  if (nextUnfinishedItem !== -1) {
+                    nextItemIdx = nextUnfinishedItem;
+                    nextSlotIdx = Math.max(
+                      0,
+                      updatedItems[nextUnfinishedItem].selections.findIndex((s) => !s)
+                    );
+                  }
+                }
+              }
+
+              return {
+                ...prev,
+                items: updatedItems,
+                activeItemIdx: nextItemIdx,
+                activeSlotIdx: nextSlotIdx,
+              };
+            });
+          };
+
+          const dealSummary = dealModal.items
+            .map((item) => {
+              const chosen = item.selections.filter(Boolean);
+              if (chosen.length === 0) return null;
+              return `${item.label}: ${chosen.join(', ')}`;
+            })
+            .filter(Boolean)
+            .join(' | ');
+
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5 max-h-[90vh] flex flex-col text-left"
+              >
+                <div className="flex justify-between items-start border-b border-slate-800 pb-4 flex-shrink-0">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                      {dealModal.product.category?.name || 'Special Deal'}
+                    </span>
+                    <h3 className="font-extrabold text-lg text-slate-100 mt-0.5">
+                      {dealModal.product.name}
+                    </h3>
+                    <p className="text-xs font-bold text-emerald-400 font-mono mt-0.5">
+                      PKR {dealModal.product.wholesalePrice.toFixed(2)} — Click an item below to select flavours
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setOpenRegisterModal(false)}
-                    className="flex-1 border border-slate-800 text-slate-400 rounded-xl py-2.5 font-bold text-xs hover:bg-slate-950 transition cursor-pointer"
+                    onClick={closeDealModal}
+                    className="text-slate-400 hover:text-slate-200 p-1 rounded-lg hover:bg-slate-800/60 transition cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-4 overflow-y-auto pr-1 min-h-0">
+                  {/* Clickable Deal Items */}
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Items Included in This Deal
+                    </span>
+                    <div className="space-y-2">
+                      {dealModal.items.map((dealItem, idx) => {
+                        const isConfigurable = dealItem.kind !== 'fixed';
+                        const isActive = idx === dealModal.activeItemIdx && isConfigurable;
+                        const filledCount = dealItem.selections.filter(Boolean).length;
+                        const isComplete = isConfigurable && filledCount === dealItem.count;
+
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={!isConfigurable}
+                            onClick={() => {
+                              if (!isConfigurable) return;
+                              const firstEmpty = dealItem.selections.findIndex((s) => !s);
+                              setDealModal((prev) => ({
+                                ...prev,
+                                activeItemIdx: idx,
+                                activeSlotIdx: firstEmpty !== -1 ? firstEmpty : 0,
+                              }));
+                            }}
+                            className={`w-full flex items-center justify-between gap-3 p-3 rounded-2xl border transition text-left ${
+                              isActive
+                                ? 'border-indigo-500 bg-indigo-950/30 ring-2 ring-indigo-500/20 cursor-pointer'
+                                : isConfigurable
+                                  ? 'border-slate-800 bg-slate-950/60 hover:border-slate-700 cursor-pointer'
+                                  : 'border-slate-800/60 bg-slate-950/30 opacity-80 cursor-default'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span
+                                className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center flex-shrink-0 border ${
+                                  isComplete
+                                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
+                                    : isActive
+                                      ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-300'
+                                      : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-200">{dealItem.label}</div>
+                                {isConfigurable && filledCount > 0 && (
+                                  <div className="text-[10px] text-indigo-300 font-semibold truncate mt-0.5">
+                                    {dealItem.selections
+                                      .map((sel, sIdx) =>
+                                        sel ? `#${sIdx + 1}: ${sel}` : `#${sIdx + 1}: —`
+                                      )
+                                      .join('  |  ')}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {isConfigurable ? (
+                              <span
+                                className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border flex-shrink-0 ${
+                                  isComplete
+                                    ? 'bg-emerald-950/50 border-emerald-800/50 text-emerald-400'
+                                    : isActive
+                                      ? 'bg-indigo-950/60 border-indigo-700/60 text-indigo-300'
+                                      : 'bg-slate-900 border-slate-800 text-slate-400'
+                                }`}
+                              >
+                                {filledCount}/{dealItem.count} Selected
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-500 flex-shrink-0">
+                                Included
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Active Deal Item Flavour Picker */}
+                  {activeDealItem && activeDealItem.kind === 'pizza' && (
+                    <div className="space-y-3 pt-3 border-t border-slate-800/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                          Select Flavour for {activeDealItem.label}
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeDealItem.selections.map((sel, sIdx) => {
+                            const isCurrentSlot = sIdx === dealModal.activeSlotIdx;
+                            return (
+                              <button
+                                key={sIdx}
+                                type="button"
+                                onClick={() =>
+                                  setDealModal((prev) => ({ ...prev, activeSlotIdx: sIdx }))
+                                }
+                                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                                  isCurrentSlot
+                                    ? 'bg-indigo-500/20 border-indigo-500 text-indigo-300'
+                                    : sel
+                                      ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-300'
+                                      : 'bg-slate-950 border-slate-800 text-slate-400'
+                                }`}
+                              >
+                                Pizza {sIdx + 1}: {sel || 'Choose...'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {availableFlavours.map((flavour) => {
+                          const isSelectedInSlot =
+                            activeDealItem.selections[dealModal.activeSlotIdx] === flavour.name;
+                          return (
+                            <button
+                              key={flavour.name}
+                              type="button"
+                              onClick={() => handleSelectDealSlotOption(flavour.name)}
+                              className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-1.5 transition cursor-pointer ${
+                                isSelectedInSlot
+                                  ? 'bg-indigo-500/20 border-indigo-500 text-indigo-200'
+                                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-indigo-500/50 hover:bg-indigo-950/30'
+                              }`}
+                            >
+                              <span className="font-bold text-[11px] truncate">{flavour.name}</span>
+                              {flavour.spice === 'spicy' && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-400 border border-rose-800/40 font-bold flex-shrink-0">
+                                  Spicy
+                                </span>
+                              )}
+                              {flavour.spice === 'mild' && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 font-bold flex-shrink-0">
+                                  Mild
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeDealItem && activeDealItem.kind === 'drink' && (
+                    <div className="space-y-3 pt-3 border-t border-slate-800/60">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                          Select Cold Drink Flavour for {activeDealItem.label}
+                        </span>
+                        {activeDealItem.count > 1 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeDealItem.selections.map((sel, sIdx) => (
+                              <button
+                                key={sIdx}
+                                type="button"
+                                onClick={() =>
+                                  setDealModal((prev) => ({ ...prev, activeSlotIdx: sIdx }))
+                                }
+                                className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                                  sIdx === dealModal.activeSlotIdx
+                                    ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
+                                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                                }`}
+                              >
+                                Drink {sIdx + 1}: {sel || 'Choose...'}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {COLD_DRINK_FLAVOURS.map((drink) => {
+                          const isSelectedInSlot =
+                            activeDealItem.selections[dealModal.activeSlotIdx] === drink;
+                          return (
+                            <button
+                              key={drink}
+                              type="button"
+                              onClick={() => handleSelectDealSlotOption(drink)}
+                              className={`p-3 rounded-xl border text-center font-extrabold text-xs transition cursor-pointer ${
+                                isSelectedInSlot
+                                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-200'
+                                  : 'bg-slate-950/60 border-slate-800 text-slate-200 hover:border-cyan-500/50 hover:bg-cyan-950/30'
+                              }`}
+                            >
+                              {drink}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-3 pt-3 border-t border-slate-800 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={closeDealModal}
+                    className="flex-1 px-5 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-950 font-bold text-xs transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
-                    type="submit"
-                    disabled={registerOpeningLoading}
-                    className="flex-1 bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-600 hover:to-emerald-600 text-white rounded-xl py-2.5 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    type="button"
+                    onClick={() => {
+                      if (dealModal.product) {
+                        addProductToPOS(dealModal.product, dealSummary || undefined);
+                      }
+                      closeDealModal();
+                    }}
+                    className="flex-1 bg-gradient-to-r from-indigo-500 to-emerald-500 hover:from-indigo-600 hover:to-emerald-600 text-white rounded-xl py-2.5 font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    {registerOpeningLoading ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Coins className="w-4 h-4" />
-                        <span>Open Shift</span>
-                      </>
-                    )}
+                    <Plus className="w-4 h-4" />
+                    <span>Add Deal to Order</span>
                   </button>
                 </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

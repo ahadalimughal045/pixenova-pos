@@ -92,7 +92,7 @@ export default function StockMovementPage() {
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-950/40 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
                   <th className="px-6 py-4">Timestamp</th>
-                  <th className="px-6 py-4">Wholesale Product</th>
+                  <th className="px-6 py-4">Product</th>
                   <th className="px-6 py-4">SKU</th>
                   <th className="px-6 py-4">Warehouse</th>
                   <th className="px-6 py-4 text-center">Tx Type</th>
