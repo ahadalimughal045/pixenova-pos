@@ -21,6 +21,20 @@ export function initDatabase(): PrismaClient {
     if (!fs.existsSync(userDataPath)) {
       fs.mkdirSync(userDataPath, { recursive: true });
     }
+
+    // Seed initial database from bundled prisma/dev.db on first launch
+    if (!fs.existsSync(dbPath)) {
+      const bundledDbCandidates = [
+        path.join(app.getAppPath(), 'prisma', 'dev.db'),
+        path.join(process.resourcesPath, 'app', 'prisma', 'dev.db'),
+        path.join(process.cwd(), 'prisma', 'dev.db'),
+      ];
+      const bundledDb = bundledDbCandidates.find((p) => fs.existsSync(p));
+      if (bundledDb) {
+        fs.copyFileSync(bundledDb, dbPath);
+        console.log(`[Database] Copied initial database from ${bundledDb} to ${dbPath}`);
+      }
+    }
   }
 
   // Set the environment variable before instantiating PrismaClient
