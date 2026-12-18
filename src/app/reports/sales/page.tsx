@@ -29,7 +29,7 @@ interface SalesInvoice {
   items: Array<{
     quantity: number;
     wholesalePrice: number;
-    product: { name: string; sku: string; purchasePrice: number };
+    product: { name: string; sku: string; purchasePrice: number; category?: { name: string } | null };
   }>;
 }
 
@@ -40,6 +40,7 @@ export default function SalesReportPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
 
   // Default date filter to current month
   useEffect(() => {
@@ -291,6 +292,76 @@ export default function SalesReportPage() {
                 <span>Client Incentives</span>
               </div>
             </div>
+          </div>
+
+          <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-xl space-y-3">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-200 pb-2 border-b border-slate-800">
+              Sales by Main Category (Click to view items)
+            </h3>
+            {(() => {
+              const catMap: Record<string, { qty: number; revenue: number; items: Record<string, { qty: number; revenue: number }> }> = {};
+              filteredInvoices.forEach((inv) => {
+                inv.items.forEach((item) => {
+                  const pName = item.product?.name || 'Unknown';
+                  const rawCat = item.product?.category?.name || 'Other';
+                  const catName = pName.toLowerCase().startsWith('special deal') ? 'Special Deals' : rawCat;
+                  if (!catMap[catName]) catMap[catName] = { qty: 0, revenue: 0, items: {} };
+                  const lineRev = (item.wholesalePrice || 0) * (item.quantity || 0);
+                  catMap[catName].qty += item.quantity || 0;
+                  catMap[catName].revenue += lineRev;
+                  if (!catMap[catName].items[pName]) catMap[catName].items[pName] = { qty: 0, revenue: 0 };
+                  catMap[catName].items[pName].qty += item.quantity || 0;
+                  catMap[catName].items[pName].revenue += lineRev;
+                });
+              });
+              const categories = Object.entries(catMap).sort((a, b) => b[1].revenue - a[1].revenue);
+              if (categories.length === 0) {
+                return <p className="text-xs text-slate-500">No sales in selected date range.</p>;
+              }
+              return (
+                <div className="space-y-2">
+                  {categories.map(([catName, data]) => {
+                    const isOpen = expandedCategory === catName;
+                    const subItems = Object.entries(data.items).sort((a, b) => b[1].revenue - a[1].revenue);
+                    return (
+                      <div key={catName} className="border border-slate-800/80 rounded-xl overflow-hidden bg-slate-950/40">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedCategory(isOpen ? null : catName)}
+                          className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-800/40 transition"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-100">{catName}</span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 font-semibold">
+                              {data.qty} sold
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs font-mono font-bold text-emerald-400">
+                              PKR {data.revenue.toFixed(2)}
+                            </span>
+                            <span className="text-[10px] text-slate-400">{isOpen ? '▲' : '▼'}</span>
+                          </div>
+                        </button>
+                        {isOpen && (
+                          <div className="border-t border-slate-800/80 bg-slate-950/70 px-4 py-2 space-y-1.5">
+                            {subItems.map(([itemName, itemData]) => (
+                              <div key={itemName} className="flex items-center justify-between text-xs py-1 border-b border-slate-900 last:border-0">
+                                <span className="text-slate-300">{itemName}</span>
+                                <div className="flex items-center gap-4 font-mono">
+                                  <span className="text-slate-400">{itemData.qty}x</span>
+                                  <span className="text-slate-200 font-semibold">PKR {itemData.revenue.toFixed(2)}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

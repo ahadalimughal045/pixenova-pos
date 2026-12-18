@@ -285,7 +285,7 @@ export default function SalesHistoryPage() {
                     <img
                       src="/logo.jpg"
                       alt={companyInfo.name}
-                      style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
+                      style={{ width: '120px', height: '120px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
                     />
                     <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '10px', letterSpacing: '0.8px', color: '#000000', textTransform: 'uppercase', marginBottom: '2px' }}>
                       TASTE THE RUSH

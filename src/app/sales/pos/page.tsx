@@ -229,11 +229,15 @@ export default function POSPage() {
   };
 
   const isDealProduct = (prod: Product) => {
+    const desc = (prod.description || '').toLowerCase();
     return (
       prod.category?.name === 'Special Deals' ||
       prod.category?.name === 'Double Feast Meal' ||
+      Boolean(prod.category?.name?.toLowerCase().includes('deal')) ||
+      prod.name.toLowerCase().includes('deal') ||
       prod.sku.startsWith('DEAL-') ||
-      prod.sku.startsWith('DFM-')
+      prod.sku.startsWith('DFM-') ||
+      (desc.includes(',') && (desc.includes('pizza') || desc.includes('drink') || desc.includes('coldrink')))
     );
   };
 
@@ -247,7 +251,8 @@ export default function POSPage() {
         ? prod.description.split(',').map((s) => s.trim()).filter(Boolean)
         : [prod.name];
 
-    return rawParts.map((label) => {
+    return rawParts.map((rawLabel) => {
+      const label = rawLabel.replace(/^(\d+)\s+(?=\d+\s+)/, '');
       const qtyMatch = label.match(/^(\d+)\s+/);
       const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
       const isRoll = /\broll\b/i.test(label);
@@ -269,7 +274,7 @@ export default function POSPage() {
   };
 
   const handleProductClick = (prod: Product) => {
-    if (isPizzaStyleProduct(prod)) {
+    if (isPizzaStyleProduct(prod) || prod.name.toLowerCase().startsWith('cold drink')) {
       setFlavourModal({ open: true, product: prod });
       return;
     }
@@ -506,6 +511,11 @@ export default function POSPage() {
     return [...PIZZA_FLAVOURS, ...extraFlavours];
   }, [products]);
 
+  const [selectedPosCategory, setSelectedPosCategory] = useState<string | null>(null);
+
+  const getPosCategoryName = (p: Product) =>
+    p.name.toLowerCase().startsWith('special deal') ? 'Special Deals' : p.category?.name || 'Other';
+
   const displayedProducts = products.filter(
     (p) =>
       p.category?.name !== 'Pizza Flavours' &&
@@ -514,6 +524,19 @@ export default function POSPage() {
         p.sku.toLowerCase().includes(productSearch.toLowerCase()) ||
         p.barcode.includes(productSearch))
   );
+
+  const posCategories = React.useMemo(() => {
+    const map: Record<string, number> = {};
+    displayedProducts.forEach((p) => {
+      const cat = getPosCategoryName(p);
+      map[cat] = (map[cat] || 0) + 1;
+    });
+    return Object.entries(map).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [displayedProducts]);
+
+  const categoryProducts = selectedPosCategory
+    ? displayedProducts.filter((p) => getPosCategoryName(p) === selectedPosCategory)
+    : displayedProducts;
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
 
@@ -575,17 +598,62 @@ export default function POSPage() {
             </div>
           </div>
 
-          {/* Large Scrollable Grid of Products */}
+          {/* Large Scrollable Grid of Categories / Products */}
           <div className="flex-1 bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4 flex flex-col overflow-hidden shadow-xl min-h-0">
             <div className="flex justify-between items-center mb-3 flex-shrink-0 border-b border-slate-800 pb-2">
-              <span className="text-xs font-bold text-slate-200">Catalog Inventory List</span>
+              <div className="flex items-center gap-2">
+                {selectedPosCategory && !productSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPosCategory(null)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold transition"
+                  >
+                    ← Categories
+                  </button>
+                )}
+                <span className="text-xs font-bold text-slate-200">
+                  {productSearch.trim()
+                    ? 'Search Results'
+                    : selectedPosCategory
+                    ? selectedPosCategory
+                    : 'Main Categories'}
+                </span>
+              </div>
               <span className="text-[10px] text-slate-500 font-mono font-bold">
-                {displayedProducts.length} Items Matching
+                {!productSearch.trim() && !selectedPosCategory
+                  ? `${posCategories.length} Categories`
+                  : `${categoryProducts.length} Items Matching`}
               </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 pr-1">
-              {displayedProducts.map((p) => {
+            {!productSearch.trim() && !selectedPosCategory ? (
+              <div className="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 gap-4 pr-1">
+                {posCategories.map(([catName, count]) => (
+                  <button
+                    key={catName}
+                    type="button"
+                    onClick={() => setSelectedPosCategory(catName)}
+                    className="text-left p-5 rounded-2xl border border-slate-800 bg-slate-950/40 hover:bg-slate-950 transition flex flex-col justify-between h-36 cursor-pointer group hover:border-indigo-500/50"
+                  >
+                    <div>
+                      <h4 className="font-extrabold text-[16px] text-slate-100 line-clamp-2 leading-snug group-hover:text-indigo-400 transition">
+                        {catName}
+                      </h4>
+                    </div>
+                    <div className="flex justify-between items-center w-full mt-2 pt-2 border-t border-slate-800/40">
+                      <span className="text-[12px] font-bold text-indigo-400 font-mono">
+                        {count} Items
+                      </span>
+                      <span className="text-[11px] text-slate-400 group-hover:text-indigo-300">
+                        Open →
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto grid grid-cols-2 md:grid-cols-3 gap-4 pr-1">
+                {categoryProducts.map((p) => {
                 const isOutOfStock = p.currentStock <= 0;
                 const isPizza = isPizzaStyleProduct(p);
                 const isDeal = isDealProduct(p);
@@ -595,19 +663,19 @@ export default function POSPage() {
                     type="button"
                     onClick={() => handleProductClick(p)}
                     disabled={isOutOfStock}
-                    className="text-left p-3.5 rounded-2xl border border-slate-800 bg-slate-950/40 hover:bg-slate-950 transition flex flex-col justify-between h-28 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed group hover:border-indigo-500/50"
+                    className="text-left p-5 rounded-2xl border border-slate-800 bg-slate-950/40 hover:bg-slate-950 transition flex flex-col justify-between h-36 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed group hover:border-indigo-500/50"
                   >
                     <div>
-                      <h4 className="font-extrabold text-[12px] text-slate-200 line-clamp-2 leading-snug group-hover:text-indigo-400 transition">
+                      <h4 className="font-extrabold text-[15px] text-slate-200 line-clamp-2 leading-snug group-hover:text-indigo-400 transition">
                         {p.name}
                       </h4>
-                      <span className="text-[9px] text-slate-500 uppercase mt-0.5 block font-mono">
+                      <span className="text-[10px] text-slate-500 uppercase mt-1 block font-mono">
                         {p.sku}
                       </span>
                     </div>
 
-                    <div className="flex justify-between items-center w-full mt-2 pt-1.5 border-t border-slate-800/40">
-                      <span className="text-[11px] font-black text-emerald-500 font-mono">
+                    <div className="flex justify-between items-center w-full mt-2 pt-2 border-t border-slate-800/40">
+                      <span className="text-[13px] font-black text-emerald-500 font-mono">
                         PKR {p.wholesalePrice.toFixed(2)}
                       </span>
                       {isOutOfStock ? (
@@ -627,12 +695,13 @@ export default function POSPage() {
                   </button>
                 );
               })}
-              {displayedProducts.length === 0 && (
+              {categoryProducts.length === 0 && (
                 <div className="col-span-full py-16 text-center text-slate-500 text-xs">
                   No products matched the search key.
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
 
@@ -952,7 +1021,7 @@ export default function POSPage() {
                       <img
                         src="/logo.jpg"
                         alt={companyInfo.name}
-                        style={{ width: '64px', height: '64px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
+                        style={{ width: '120px', height: '120px', objectFit: 'contain', margin: '0 auto 4px auto', display: 'block', borderRadius: '6px' }}
                       />
                       <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '10px', letterSpacing: '0.8px', color: '#000000', textTransform: 'uppercase', marginBottom: '2px' }}>
                         TASTE THE RUSH
@@ -1092,7 +1161,9 @@ export default function POSPage() {
               <div className="flex justify-between items-start border-b border-slate-800 pb-4 flex-shrink-0">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
-                    Extreme Pizza Flavours
+                    {flavourModal.product.name.toLowerCase().startsWith('cold drink')
+                      ? 'Cold Drink Flavours'
+                      : 'Extreme Pizza Flavours'}
                   </span>
                   <h3 className="font-extrabold text-lg text-slate-100 mt-0.5">
                     {flavourModal.product.name}
@@ -1111,7 +1182,15 @@ export default function POSPage() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 overflow-y-auto pr-1 min-h-0">
-                {availableFlavours.map((flavour) => (
+                {(flavourModal.product.name.toLowerCase().startsWith('cold drink')
+                  ? [
+                      { name: 'Pepsi', category: 'Cold Drink' },
+                      { name: 'Mirinda', category: 'Cold Drink' },
+                      { name: 'Coke', category: 'Cold Drink' },
+                      { name: '7Up', category: 'Cold Drink' },
+                    ]
+                  : availableFlavours
+                ).map((flavour) => (
                   <button
                     key={flavour.name}
                     type="button"
@@ -1296,15 +1375,6 @@ export default function POSPage() {
                               </span>
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-200">{dealItem.label}</div>
-                                {isConfigurable && filledCount > 0 && (
-                                  <div className="text-[10px] text-indigo-300 font-semibold truncate mt-0.5">
-                                    {dealItem.selections
-                                      .map((sel, sIdx) =>
-                                        sel ? `#${sIdx + 1}: ${sel}` : `#${sIdx + 1}: —`
-                                      )
-                                      .join('  |  ')}
-                                  </div>
-                                )}
                               </div>
                             </div>
 

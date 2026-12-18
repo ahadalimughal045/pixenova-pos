@@ -68,40 +68,34 @@ export function Sidebar() {
       ],
     },
     {
-      title: 'Purchases',
-      icon: <ShoppingBag className="w-5 h-5 text-blue-400" />,
-      permission: 'purchases:view',
-      items: [
-        { title: 'New Purchase', href: '/purchases/new' },
-        { title: 'Purchase History', href: '/purchases' },
-      ],
-    },
-    {
-      title: 'Sales',
-      icon: <DollarSign className="w-5 h-5 text-orange-400" />,
-      permission: 'sales:view',
-      items: [
-        { title: 'POS Screen', href: '/sales/pos' },
-        { title: 'Sales History', href: '/sales' },
-      ],
-    },
-    {
-      title: 'Inventory',
-      icon: <Warehouse className="w-5 h-5 text-purple-400" />,
-      permission: 'reports:view',
-      items: [
-        { title: 'Current Stock', href: '/inventory' },
-        { title: 'Stock Movement', href: '/inventory/movement' },
-      ],
-    },
-    {
       title: 'Expenses',
+      href: '/expenses',
       icon: <TrendingDown className="w-5 h-5 text-red-400" />,
       permission: 'accounting:view',
-      items: [
-        { title: 'Expense List', href: '/expenses' },
-      ],
     },
+    {
+      title: 'Sales History',
+      href: '/sales',
+      icon: <DollarSign className="w-5 h-5 text-orange-400" />,
+      permission: 'sales:view',
+    },
+    // {
+    //   title: 'Inventory',
+    //   icon: <Warehouse className="w-5 h-5 text-purple-400" />,
+    //   permission: 'reports:view',
+    //   items: [
+    //     { title: 'Current Stock', href: '/inventory' },
+    //     { title: 'Stock Movement', href: '/inventory/movement' },
+    //   ],
+    // },
+    // {
+    //   title: 'Expenses',
+    //   icon: <TrendingDown className="w-5 h-5 text-red-400" />,
+    //   permission: 'accounting:view',
+    //   items: [
+    //     { title: 'Expense List', href: '/expenses' },
+    //   ],
+    // },
     {
       title: 'Reports',
       icon: <BarChart3 className="w-5 h-5 text-cyan-400" />,
@@ -186,8 +180,26 @@ export function Sidebar() {
             return null; // Enforce role based authorization
           }
 
+          if ((section as any).href && !(section as any).items) {
+            const active = isActive((section as any).href);
+            return (
+              <Link
+                key={section.title}
+                href={(section as any).href}
+                className={`flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition ${
+                  active
+                    ? 'bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-400 border border-indigo-500/30 shadow-md'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                }`}
+              >
+                {section.icon}
+                <span>{section.title}</span>
+              </Link>
+            );
+          }
+
           const isCollapsed = collapsedGroups[section.title];
-          const hasActiveItem = section.items.some((item) => isActive(item.href));
+          const hasActiveItem = (section.items || []).some((item) => isActive(item.href));
 
           return (
             <div key={section.title} className="space-y-1">

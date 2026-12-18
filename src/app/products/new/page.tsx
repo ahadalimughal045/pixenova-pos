@@ -51,6 +51,9 @@ function ProductFormContent() {
     error: null,
   });
 
+  // Deal Items Builder State (for combo deals with multiple items)
+  const [dealItems, setDealItems] = useState<{ qty: string; item: string }[]>([]);
+
   // Preserve non-restaurant backend fields when editing existing items
   const [hiddenMeta, setHiddenMeta] = useState({
     sku: '',
@@ -180,10 +183,14 @@ function ProductFormContent() {
           });
         }
 
-        if (res.success) {
-          router.push('/products');
+        if (res?.success) {
+          if (typeof window !== 'undefined') {
+            window.location.assign('/products');
+          } else {
+            router.replace('/products');
+          }
         } else {
-          setSaveError(res.error || 'Failed to save menu item.');
+          setSaveError(res?.error || 'Failed to save menu item.');
         }
       }
     } catch (err: any) {
@@ -381,6 +388,116 @@ function ProductFormContent() {
                 className="w-full bg-slate-950/50 border border-slate-800 rounded-xl py-3 px-4 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition resize-none"
               />
             </div>
+          </div>
+
+          {/* Deal / Combo Items Builder */}
+          <div className="pt-4 border-t border-slate-800/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-1">
+                  Deal / Combo Items (Optional)
+                </label>
+                <p className="text-[11px] text-slate-500 px-1">
+                  Add multiple items for a deal (e.g. 2 Small Pizza, 2 Burger, 1 Litre Cold Drink)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = [...dealItems, { qty: '1', item: '' }];
+                  setDealItems(next);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Deal Item
+              </button>
+            </div>
+
+            {dealItems.length > 0 && (
+              <div className="space-y-2">
+                <datalist id="deal-item-suggestions">
+                  <option value="Small Pizza" />
+                  <option value="Regular Pizza" />
+                  <option value="Large Pizza" />
+                  <option value="Jumbo Pizza" />
+                  <option value="Burger" />
+                  <option value="Pizza Axe Roll" />
+                  <option value="Mexican Sandwich" />
+                  <option value="Half Pasta" />
+                  <option value="Full Pasta" />
+                  <option value="Buddy Cold Drink" />
+                  <option value="1 Litre Cold Drink" />
+                </datalist>
+                {dealItems.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      value={row.qty}
+                      onChange={(e) => {
+                        const next = dealItems.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r));
+                        setDealItems(next);
+                        setValue(
+                          'description',
+                          next
+                            .filter((r) => r.item.trim())
+                            .map((r) => {
+                              const text = r.item.trim();
+                              return /^\d+\s+/.test(text) ? text : `${r.qty || '1'} ${text}`;
+                            })
+                            .join(', ')
+                        );
+                      }}
+                      placeholder="Qty"
+                      className="w-20 bg-slate-950/50 border border-slate-800 rounded-xl py-2 px-3 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    />
+                    <input
+                      type="text"
+                      list="deal-item-suggestions"
+                      value={row.item}
+                      onChange={(e) => {
+                        const next = dealItems.map((r, i) => (i === idx ? { ...r, item: e.target.value } : r));
+                        setDealItems(next);
+                        setValue(
+                          'description',
+                          next
+                            .filter((r) => r.item.trim())
+                            .map((r) => {
+                              const text = r.item.trim();
+                              return /^\d+\s+/.test(text) ? text : `${r.qty || '1'} ${text}`;
+                            })
+                            .join(', ')
+                        );
+                      }}
+                      placeholder="Item name (e.g. Small Pizza, Burger, Cold Drink)"
+                      className="flex-1 bg-slate-950/50 border border-slate-800 rounded-xl py-2 px-3 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = dealItems.filter((_, i) => i !== idx);
+                        setDealItems(next);
+                        setValue(
+                          'description',
+                          next
+                            .filter((r) => r.item.trim())
+                            .map((r) => {
+                              const text = r.item.trim();
+                              return /^\d+\s+/.test(text) ? text : `${r.qty || '1'} ${text}`;
+                            })
+                            .join(', ')
+                        );
+                      }}
+                      className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition"
+                      title="Remove item"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

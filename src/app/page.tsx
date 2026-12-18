@@ -113,14 +113,6 @@ export default function Home() {
       subtext: "Gross revenue generated today",
     },
     {
-      title: "Today's Purchases",
-      value: data?.todayPurchases || 0,
-      icon: ShoppingBag,
-      iconColor: "text-blue-400",
-      gradient: "from-blue-500 to-cyan-500",
-      subtext: "Stock-in expenses today",
-    },
-    {
       title: "Today's Profit",
       value: data?.todayProfit || 0,
       icon: Coins,
@@ -135,38 +127,6 @@ export default function Home() {
       iconColor: "text-red-400",
       gradient: "from-red-500 to-rose-500",
       subtext: "Operational cash spent today",
-    },
-    {
-      title: "Cash In Vault",
-      value: data?.cashInHand || 0,
-      icon: Wallet,
-      iconColor: "text-amber-400",
-      gradient: "from-amber-500 to-orange-500",
-      subtext: "Liquid cash on premise",
-    },
-    {
-      title: "Bank Balance",
-      value: data?.bankBalance || 0,
-      icon: Landmark,
-      iconColor: "text-pink-400",
-      gradient: "from-pink-500 to-rose-500",
-      subtext: "Consolidated banking accounts",
-    },
-    {
-      title: "Total Receivables",
-      value: data?.receivables || 0,
-      icon: ArrowDownLeft,
-      iconColor: "text-teal-400",
-      gradient: "from-teal-500 to-emerald-500",
-      subtext: "Unpaid customer invoice accounts",
-    },
-    {
-      title: "Total Payables",
-      value: data?.payables || 0,
-      icon: ArrowUpRight,
-      iconColor: "text-orange-400",
-      gradient: "from-orange-500 to-yellow-500",
-      subtext: "Unpaid supplier invoice accounts",
     },
   ];
 

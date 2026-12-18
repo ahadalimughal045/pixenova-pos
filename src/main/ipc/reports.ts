@@ -5,13 +5,18 @@ export function registerReportHandlers() {
   ipcMain.handle('reports:dashboard', async () => {
     try {
       const now = new Date();
-      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      // Business day: 5:00 PM (17:00) to next day 4:59:59.999 PM (resets at 5:00 PM)
+      const shiftStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 17, 0, 0, 0);
+      if (now.getHours() < 17) {
+        shiftStart.setDate(shiftStart.getDate() - 1);
+      }
+      const startOfToday = shiftStart;
+      const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000 - 1);
 
-      // 1. Calculate Today's Sales
+      // 1. Calculate Today's Sales (5 PM - 5 PM business day using actual creation time)
       const salesInvoicesToday = await prisma.salesInvoice.findMany({
         where: {
-          invoiceDate: {
+          createdAt: {
             gte: startOfToday,
             lte: endOfToday,
           },
@@ -198,4 +203,58 @@ export function registerReportHandlers() {
       throw error;
     }
   });
+
+  ipcMain.handle('expenses:list', async () => {
+    try {
+      const list = await prisma.expense.findMany({
+        include: { category: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      return list.map((e) => ({
+        id: e.id,
+        amount: e.amount,
+        paymentMethod: e.paymentMethod,
+        notes: e.description || e.category?.name || 'General Expense',
+        createdAt: e.createdAt,
+      }));
+    } catch (error) {
+      console.error('Error listing expenses:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle(
+    'expenses:create',
+    async (_event, data: { amount: number; paymentMethod: string; notes?: string }) => {
+      try {
+        let category = await prisma.expenseCategory.findFirst({ where: { name: 'General' } });
+        if (!category) {
+          category = await prisma.expenseCategory.create({ data: { name: 'General' } });
+        }
+        const user = await prisma.user.findFirst();
+        if (!user) {
+          throw new Error('No user found in database to record expense.');
+        }
+        const created = await prisma.expense.create({
+          data: {
+            categoryId: category.id,
+            amount: Number(data.amount) || 0,
+            paymentMethod: data.paymentMethod || 'CASH',
+            description: data.notes || 'General operational expenditure',
+            userId: user.id,
+          },
+        });
+        return {
+          id: created.id,
+          amount: created.amount,
+          paymentMethod: created.paymentMethod,
+          notes: created.description || 'General Expense',
+          createdAt: created.createdAt,
+        };
+      } catch (error) {
+        console.error('Error creating expense:', error);
+        throw error;
+      }
+    }
+  );
 }

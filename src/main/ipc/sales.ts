@@ -38,7 +38,7 @@ export function registerSalesHandlers() {
           items: {
             include: {
               product: {
-                include: { unit: true }
+                include: { unit: true, category: true }
               }
             }
           }
@@ -62,7 +62,7 @@ export function registerSalesHandlers() {
           items: {
             include: {
               product: {
-                include: { unit: true }
+                include: { unit: true, category: true }
               }
             }
           }
@@ -557,16 +557,15 @@ export function registerSalesHandlers() {
 <title>80mm Thermal Receipt</title>
 <style>
   @page {
-    size: 80mm auto;
     margin: 0mm;
   }
   * {
     box-sizing: border-box;
   }
   html, body {
-    width: 72mm;
-    margin: 0 auto;
-    padding: 2mm 2mm 8mm 2mm;
+    width: 64mm;
+    margin: 0;
+    padding: 2mm 2mm 8mm 1mm;
     font-family: 'Consolas', 'Courier New', monospace;
     font-size: 11px;
     line-height: 1.35;
@@ -618,15 +617,20 @@ export function registerSalesHandlers() {
 </html>`;
 
       printWin = new BrowserWindow({
-        show: false,
+        show: true,
+        x: -2000,
+        y: -2000,
         width: 340,
         height: 800,
+        skipTaskbar: true,
         webPreferences: {
           sandbox: true,
         },
       });
 
       await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(fullDocument)}`);
+      // Allow BrowserWindow to finish painting and decoding base64 images
+      await new Promise((r) => setTimeout(r, 300));
 
       const printers = await printWin.webContents.getPrintersAsync();
       const explicitPrinter = deviceName
@@ -644,11 +648,10 @@ export function registerSalesHandlers() {
         }
         printWin.webContents.print(
           {
-            silent: Boolean(targetPrinter),
+            silent: false,
             printBackground: true,
             deviceName: targetPrinter,
             margins: { marginType: 'none' },
-            pageSize: { width: 80000, height: 297000 },
           },
           (success, failureReason) => {
             if (success) {

@@ -10,7 +10,8 @@ import {
   DollarSign,
   Calendar,
   Layers,
-  Info
+  Info,
+  RefreshCw
 } from 'lucide-react';
 
 interface ExpenseItem {
@@ -35,11 +36,10 @@ export default function ExpensePage() {
   const loadExpenses = async () => {
     setLoading(true);
     try {
-      // Mock data/list or load from accounting logs
-      setExpenses([
-        { id: 'EXP-001', amount: 150.00, paymentMethod: 'CASH', notes: 'Office cleaning services', createdAt: new Date(Date.now() - 86400000).toISOString() },
-        { id: 'EXP-002', amount: 800.00, paymentMethod: 'BANK', notes: 'Monthly shop electricity bill', createdAt: new Date(Date.now() - 172800000).toISOString() },
-      ]);
+      if (typeof window !== 'undefined' && window.electron) {
+        const list = await window.electron.invoke('expenses:list');
+        setExpenses(list || []);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -56,20 +56,24 @@ export default function ExpensePage() {
     if (!amount.trim()) return;
 
     setSaving(true);
-    setTimeout(() => {
-      const newItem: ExpenseItem = {
-        id: `EXP-00${expenses.length + 1}`,
-        amount: parseFloat(amount) || 0,
-        paymentMethod,
-        notes: notes || 'General operational expenditure',
-        createdAt: new Date().toISOString()
-      };
-      setExpenses([newItem, ...expenses]);
+    try {
+      if (typeof window !== 'undefined' && window.electron) {
+        const created = await window.electron.invoke('expenses:create', {
+          amount: parseFloat(amount) || 0,
+          paymentMethod,
+          notes: notes || 'General operational expenditure',
+        });
+        setExpenses([created, ...expenses]);
+      }
       setAmount('');
       setNotes('');
       setModalOpen(false);
+    } catch (err) {
+      console.error('Failed to save expense:', err);
+      alert('Failed to save expense.');
+    } finally {
       setSaving(false);
-    }, 500);
+    }
   };
 
   if (loading) {

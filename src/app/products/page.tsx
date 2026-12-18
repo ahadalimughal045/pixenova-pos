@@ -215,36 +215,6 @@ export default function ProductListPage() {
             <Package className="w-5 h-5" />
           </div>
         </div>
-
-        <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-xl flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Stock Valuation</span>
-            <span className="text-2xl font-extrabold text-slate-200">PKR {totalValuation.toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 text-emerald-400">
-            <DollarSign className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-xl flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Low Stock Alert</span>
-            <span className="text-2xl font-extrabold text-amber-400">{lowStockCount}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 text-amber-400">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-slate-900/40 border border-slate-800/80 p-5 rounded-2xl shadow-xl flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">Out of Stock</span>
-            <span className="text-2xl font-extrabold text-rose-500">{outOfStockCount}</span>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/60 text-rose-500">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </div>
       </div>
 
       {/* Filter Panel */}
@@ -287,16 +257,6 @@ export default function ProductListPage() {
           ))}
         </select>
 
-        {/* Stock Level Selector */}
-        <select
-          value={stockFilter}
-          onChange={(e) => setStockFilter(e.target.value)}
-          className="w-full md:w-48 bg-slate-950/50 border border-slate-800 rounded-xl py-2.5 px-3 text-xs text-slate-300 focus:outline-none focus:border-indigo-500"
-        >
-          <option value="ALL">All Stock Levels</option>
-          <option value="LOW">Low Stock Alerts</option>
-          <option value="OUT">Out of Stock</option>
-        </select>
       </div>
 
       {/* Product List Table */}

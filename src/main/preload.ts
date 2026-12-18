@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('electron', {
       'accounting:balance-sheet',
       'accounting:trial-balance',
       'reports:dashboard',
+      'expenses:list',
+      'expenses:create',
       'settings:get',
       'settings:update',
       'settings:backup',
